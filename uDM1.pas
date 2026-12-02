@@ -54,71 +54,169 @@ uses uFrmPrincipal;
 
 
 procedure TDM1.AbreTabelas;
-begin
-  FrmPrincipal.Log('TDM1 - AbreTabelas', 'Abrindo tabelas...');
-  try
-    FQ_ListaTabelas_Origem.Close;
-    FQ_ListaTabelas_Origem.Open;
-    FQ_ListaTabelas_Origem.FetchAll;
-    FrmPrincipal.QuantTatelas := FQ_ListaTabelas_Origem.RecordCount;
-    FQ_ListaTabelas_Origem.First;
+var
+  NomeConstraint, NomeTabela, NomeTabelaRef: string;
+  CamposFK, CamposRef: TStringList;
+  RegraUpdate, RegraDelete: string;
 
-    FQ_Generators_Origem.Close;
-    FQ_Generators_Origem.Open;
-    FQ_Generators_Origem.FetchAll;
-    FrmPrincipal.QuantGenerators := FQ_Generators_Origem.RecordCount;
-    FQ_Generators_Origem.First;
+  function IdentificadorSQL(const Valor: string): string;
+  begin
+    Result := '"' + StringReplace(Valor.Trim, '"', '""', [rfReplaceAll]) + '"';
+  end;
 
-    FQ_ListaIndices_Destino.Close;
-    FQ_ListaIndices_Destino.Open;
-    FQ_ListaIndices_Destino.FetchAll;
-
-    FQ_ListaIndices_Destino.First;
-    while not DM1.FQ_ListaIndices_Destino.Eof do
+  function ListaIdentificadores(const Lista: TStringList): string;
+  var
+    I: Integer;
+  begin
+    Result := '';
+    for I := 0 to Lista.Count - 1 do
     begin
-      FrmPrincipal.ScriptRecalculoIndices.Add(DM1.FQ_ListaIndices_DestinoNM_IND.AsString.Trim);
-      FQ_ListaIndices_Destino.Next;
-    end;
-    FQ_ListaIndices_Destino.Close;
-
-    FQ_DropChavesEstrangeiras_Destino.Close;
-    FQ_DropChavesEstrangeiras_Destino.Open;
-    FQ_DropChavesEstrangeiras_Destino.FetchAll;
-
-    FQ_DropChavesEstrangeiras_Destino.First;
-    while not FQ_DropChavesEstrangeiras_Destino.Eof do
-    begin
-      FrmPrincipal.ScriptDropChaveEstrangeira.Add(FQ_DropChavesEstrangeiras_DestinoTX_DRP_CHV_ETG.AsString.Trim);
-      FQ_DropChavesEstrangeiras_Destino.Next;
-    end;
-    FQ_DropChavesEstrangeiras_Destino.Close;
-
-    FQ_AddChavesEstrangeiras_Destino.Close;
-    FQ_AddChavesEstrangeiras_Destino.Open;
-    FQ_AddChavesEstrangeiras_Destino.FetchAll;
-
-    FQ_AddChavesEstrangeiras_Destino.First;
-    while not FQ_AddChavesEstrangeiras_Destino.Eof do
-    begin
-      FrmPrincipal.ScriptAddChaveEstrangeira.Add(FQ_AddChavesEstrangeiras_DestinoTX_ADD_CHV_ETG.AsString.Trim);
-      FQ_AddChavesEstrangeiras_Destino.Next;
-    end;
-    FQ_AddChavesEstrangeiras_Destino.Close;
-
-    DM1.BatMov.LogFileAction := laNone;
-    DM1.BatMov.Reader := DM1.BatMovReader;
-    DM1.BatMov.Writer := DM1.BatMovWriter;
-    FrmPrincipal.SalvaScripts;
-
-    FrmPrincipal.Log('TDM1 - AbreTabelas', 'Tabelas abertas.');
-  except
-    on E: Exception do
-    begin
-      FrmPrincipal.Log('TDM1 - AbreTabelas', 'Erro ao abrir as tabelas: ' + E.Message);
-      raise Exception.Create('Erro ao abrir as tabelas: ' + E.Message);
+      if Result <> '' then
+        Result := Result + ', ';
+      Result := Result + IdentificadorSQL(Lista[I]);
     end;
   end;
 
+  procedure FinalizaConstraint;
+  var
+    SQL: string;
+  begin
+    if NomeConstraint = '' then
+      Exit;
+    SQL := 'ALTER TABLE ' + IdentificadorSQL(NomeTabela) +
+      ' ADD CONSTRAINT ' + IdentificadorSQL(NomeConstraint) +
+      ' FOREIGN KEY (' + ListaIdentificadores(CamposFK) + ')' +
+      ' REFERENCES ' + IdentificadorSQL(NomeTabelaRef) +
+      ' (' + ListaIdentificadores(CamposRef) + ')';
+    if (RegraUpdate <> '') and (not SameText(RegraUpdate, 'NO ACTION')) then
+      SQL := SQL + ' ON UPDATE ' + RegraUpdate;
+    if (RegraDelete <> '') and (not SameText(RegraDelete, 'NO ACTION')) then
+      SQL := SQL + ' ON DELETE ' + RegraDelete;
+    FrmPrincipal.ScriptAddChaveEstrangeira.Add(SQL + ';');
+  end;
+
+begin
+  FrmPrincipal.Log('TDM1 - AbreTabelas', 'Abrindo tabelas...');
+  CamposFK := TStringList.Create;
+  CamposRef := TStringList.Create;
+  try
+    try
+      FrmPrincipal.ScriptAddChaveEstrangeira.Clear;
+      FrmPrincipal.ScriptDropChaveEstrangeira.Clear;
+      FrmPrincipal.ScriptRecalculoIndices.Clear;
+
+      FQ_ListaTabelas_Origem.Close;
+      FQ_ListaTabelas_Origem.Open;
+      FQ_ListaTabelas_Origem.FetchAll;
+      FrmPrincipal.QuantTatelas := FQ_ListaTabelas_Origem.RecordCount;
+      FQ_ListaTabelas_Origem.First;
+
+      FQ_Generators_Origem.Close;
+      FQ_Generators_Origem.Open;
+      FQ_Generators_Origem.FetchAll;
+      FrmPrincipal.QuantGenerators := FQ_Generators_Origem.RecordCount;
+      FQ_Generators_Origem.First;
+
+      FQ_ListaIndices_Destino.Close;
+      FQ_ListaIndices_Destino.Open;
+      FQ_ListaIndices_Destino.FetchAll;
+      FQ_ListaIndices_Destino.First;
+      while not FQ_ListaIndices_Destino.Eof do
+      begin
+        FrmPrincipal.ScriptRecalculoIndices.Add(
+          FQ_ListaIndices_Destino.FieldByName('NM_IND').AsString.Trim);
+        FQ_ListaIndices_Destino.Next;
+      end;
+      FQ_ListaIndices_Destino.Close;
+
+      // Usa o nome real da constraint, não presume que seja igual ao índice.
+      FQ_DropChavesEstrangeiras_Destino.Close;
+      FQ_DropChavesEstrangeiras_Destino.SQL.Text :=
+        'SELECT ''ALTER TABLE '' || ''"'' || ' +
+        'REPLACE(TRIM(RC.RDB$RELATION_NAME), ''"'', ''""'') || ''"'' || ' +
+        ''' DROP CONSTRAINT '' || ''"'' || ' +
+        'REPLACE(TRIM(RC.RDB$CONSTRAINT_NAME), ''"'', ''""'') || ''";'' AS TX_DRP_CHV_ETG ' +
+        'FROM RDB$RELATION_CONSTRAINTS RC ' +
+        'WHERE RC.RDB$CONSTRAINT_TYPE = ''FOREIGN KEY'' ' +
+        'ORDER BY RC.RDB$RELATION_NAME, RC.RDB$CONSTRAINT_NAME';
+      FQ_DropChavesEstrangeiras_Destino.Open;
+      FQ_DropChavesEstrangeiras_Destino.FetchAll;
+      while not FQ_DropChavesEstrangeiras_Destino.Eof do
+      begin
+        FrmPrincipal.ScriptDropChaveEstrangeira.Add(
+          FQ_DropChavesEstrangeiras_Destino.FieldByName('TX_DRP_CHV_ETG').AsString.Trim);
+        FQ_DropChavesEstrangeiras_Destino.Next;
+      end;
+      FQ_DropChavesEstrangeiras_Destino.Close;
+
+      // Uma linha por segmento, ordenada pela posição. LIST() não garante
+      // a ordem dos campos e podia reconstruir incorretamente FKs compostas.
+      FQ_AddChavesEstrangeiras_Destino.Close;
+      FQ_AddChavesEstrangeiras_Destino.SQL.Text :=
+        'SELECT TRIM(RC.RDB$CONSTRAINT_NAME) AS NM_CONSTRAINT, ' +
+        'TRIM(RC.RDB$RELATION_NAME) AS NM_TABLE, ' +
+        'TRIM(RC2.RDB$RELATION_NAME) AS NM_REF_TABLE, ' +
+        'TRIM(IS1.RDB$FIELD_NAME) AS NM_FIELD, ' +
+        'TRIM(IS2.RDB$FIELD_NAME) AS NM_REF_FIELD, ' +
+        'IS1.RDB$FIELD_POSITION AS NR_POSITION, ' +
+        'TRIM(RFC.RDB$UPDATE_RULE) AS TX_UPDATE_RULE, ' +
+        'TRIM(RFC.RDB$DELETE_RULE) AS TX_DELETE_RULE ' +
+        'FROM RDB$RELATION_CONSTRAINTS RC ' +
+        'JOIN RDB$REF_CONSTRAINTS RFC ' +
+        'ON RFC.RDB$CONSTRAINT_NAME = RC.RDB$CONSTRAINT_NAME ' +
+        'JOIN RDB$INDICES I ON I.RDB$INDEX_NAME = RC.RDB$INDEX_NAME ' +
+        'JOIN RDB$INDICES I2 ON I2.RDB$INDEX_NAME = I.RDB$FOREIGN_KEY ' +
+        'JOIN RDB$RELATION_CONSTRAINTS RC2 ' +
+        'ON RC2.RDB$INDEX_NAME = I2.RDB$INDEX_NAME ' +
+        'AND RC2.RDB$CONSTRAINT_TYPE IN (''PRIMARY KEY'', ''UNIQUE'') ' +
+        'JOIN RDB$INDEX_SEGMENTS IS1 ON IS1.RDB$INDEX_NAME = I.RDB$INDEX_NAME ' +
+        'JOIN RDB$INDEX_SEGMENTS IS2 ' +
+        'ON IS2.RDB$INDEX_NAME = I2.RDB$INDEX_NAME ' +
+        'AND IS2.RDB$FIELD_POSITION = IS1.RDB$FIELD_POSITION ' +
+        'WHERE RC.RDB$CONSTRAINT_TYPE = ''FOREIGN KEY'' ' +
+        'ORDER BY RC.RDB$CONSTRAINT_NAME, IS1.RDB$FIELD_POSITION';
+      FQ_AddChavesEstrangeiras_Destino.Open;
+      FQ_AddChavesEstrangeiras_Destino.FetchAll;
+
+      NomeConstraint := '';
+      CamposFK.Clear;
+      CamposRef.Clear;
+      while not FQ_AddChavesEstrangeiras_Destino.Eof do
+      begin
+        if NomeConstraint <> FQ_AddChavesEstrangeiras_Destino.FieldByName('NM_CONSTRAINT').AsString then
+        begin
+          FinalizaConstraint;
+          CamposFK.Clear;
+          CamposRef.Clear;
+          NomeConstraint := FQ_AddChavesEstrangeiras_Destino.FieldByName('NM_CONSTRAINT').AsString;
+          NomeTabela := FQ_AddChavesEstrangeiras_Destino.FieldByName('NM_TABLE').AsString;
+          NomeTabelaRef := FQ_AddChavesEstrangeiras_Destino.FieldByName('NM_REF_TABLE').AsString;
+          RegraUpdate := FQ_AddChavesEstrangeiras_Destino.FieldByName('TX_UPDATE_RULE').AsString;
+          RegraDelete := FQ_AddChavesEstrangeiras_Destino.FieldByName('TX_DELETE_RULE').AsString;
+        end;
+        CamposFK.Add(FQ_AddChavesEstrangeiras_Destino.FieldByName('NM_FIELD').AsString);
+        CamposRef.Add(FQ_AddChavesEstrangeiras_Destino.FieldByName('NM_REF_FIELD').AsString);
+        FQ_AddChavesEstrangeiras_Destino.Next;
+      end;
+      FinalizaConstraint;
+      FQ_AddChavesEstrangeiras_Destino.Close;
+
+      DM1.BatMov.LogFileAction := laNone;
+      DM1.BatMov.Reader := DM1.BatMovReader;
+      DM1.BatMov.Writer := DM1.BatMovWriter;
+      FrmPrincipal.SalvaScripts;
+      FrmPrincipal.Log('TDM1 - AbreTabelas', 'Tabelas abertas.');
+    except
+      on E: Exception do
+      begin
+        FrmPrincipal.Log('TDM1 - AbreTabelas', 'Erro ao abrir as tabelas: ' + E.Message);
+        raise Exception.Create('Erro ao abrir as tabelas: ' + E.Message);
+      end;
+    end;
+  finally
+    CamposFK.Free;
+    CamposRef.Free;
+  end;
 end;
 
 end.
