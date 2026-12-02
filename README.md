@@ -97,3 +97,5 @@ Este projeto contém uma licença GNU General Public License v3.0 no arquivo [LI
 - A validação de compilação depende de uma instalação Delphi compatível; não foi executada nesta alteração documental.
 - Não foram identificados testes automatizados no repositório durante esta auditoria.
 - A estratégia atual de exclusão e cópia no destino requer backup e validação operacional.
+- A sincronização de generators é suspensa quando há tabelas preservadas por exceção ou mapeamentos que renomeiam campos, pois o aplicativo não mantém uma relação explícita entre generator, tabela e campo. Nesses casos, os generators do destino devem ser validados manualmente.
+- Quando a recriação de uma chave estrangeira falha, o aplicativo tenta contar registros filhos sem correspondência na tabela referenciada. A contagem é um diagnóstico; outras causas de falha de DDL ou metadados também podem impedir a recriação.
