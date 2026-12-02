@@ -48,7 +48,6 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 
-uses uFrmPrincipal;
 
 {$R *.dfm}
 
