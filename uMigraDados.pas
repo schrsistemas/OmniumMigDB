@@ -10,10 +10,13 @@ type
     vSucesso, vPularTabela: Boolean;
     vErro: String;
     vTotRegTab: Integer;
+    FTriggersAtivas: TStringList;
+    FTriggersDesativadas: Boolean;
     procedure FinalizaThread;
     procedure GetData;
     procedure DesativarTriggers;
     procedure AtivarTriggers;
+    procedure RestaurarTriggers;
     procedure CopiarDados;
     procedure ExcluirChavesEstrangeiras;
     procedure AddChavesEstrangeiras;
@@ -58,13 +61,38 @@ begin
   Synchronize(FrmPrincipal.GaugeTotal_Progresso);
   Synchronize(SetaValorGaugeItemTriggers);
 
-  FrmPrincipal.Log('TMigraDados - AtivarTriggers', 'Ativando Triggers...');
-  DM1.FQ_AtivarTrigger_Destino.Close;
-  DM1.FQ_AtivarTrigger_Destino.ExecSQL;
-  FrmPrincipal.Log('TMigraDados - AtivarTriggers', 'Triggers ativadas.');
+  FrmPrincipal.Log('TMigraDados - AtivarTriggers',
+    'Restaurando o estado original das triggers...');
+  RestaurarTriggers;
+  FrmPrincipal.Log('TMigraDados - AtivarTriggers',
+    'Estado original das triggers restaurado.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
   Synchronize(FrmPrincipal.SalvaLog);
+end;
+
+procedure TMigraDados.RestaurarTriggers;
+var
+  I: Integer;
+begin
+  if not FTriggersDesativadas then
+    Exit;
+
+  DM1.FQ_Execute_Destino.Close;
+  DM1.FQ_Execute_Destino.SQL.Text :=
+    'UPDATE RDB$TRIGGERS SET RDB$TRIGGER_INACTIVE = 0 ' +
+    'WHERE RDB$TRIGGER_NAME = :NM_TRIGGER ' +
+    'AND (RDB$SYSTEM_FLAG = 0 OR RDB$SYSTEM_FLAG IS NULL)';
+
+  for I := 0 to FTriggersAtivas.Count - 1 do
+  begin
+    DM1.FQ_Execute_Destino.ParamByName('NM_TRIGGER').AsString :=
+      FTriggersAtivas[I];
+    DM1.FQ_Execute_Destino.ExecSQL;
+  end;
+
+  DM1.FQ_Execute_Destino.Close;
+  FTriggersDesativadas := False;
 end;
 
 procedure TMigraDados.CopiarDados;
@@ -167,6 +195,8 @@ begin
 
   FreeOnTerminate := False;
   vSucesso := False;
+  FTriggersAtivas := TStringList.Create;
+  FTriggersDesativadas := False;
   DM1.BatMov.OnProgress := ProgressoBatch;
 end;
 
@@ -175,9 +205,29 @@ begin
   Synchronize(FrmPrincipal.GaugeTotal_Progresso);
   Synchronize(SetaValorGaugeItemTriggers);
 
-  FrmPrincipal.Log('TMigraDados - DesativarTriggers', 'Desativando Triggers...');
+  // Guarda somente as triggers de usuário que estavam ativas antes da migração.
+  // A restauração posterior não deve ativar triggers que já estavam inativas.
+  FTriggersAtivas.Clear;
+  DM1.FQ_Execute_Destino.Close;
+  DM1.FQ_Execute_Destino.SQL.Text :=
+    'SELECT TRIM(RDB$TRIGGER_NAME) AS NM_TRIGGER ' +
+    'FROM RDB$TRIGGERS ' +
+    'WHERE (RDB$SYSTEM_FLAG = 0 OR RDB$SYSTEM_FLAG IS NULL) ' +
+    'AND RDB$TRIGGER_INACTIVE = 0';
+  DM1.FQ_Execute_Destino.Open;
+  while not DM1.FQ_Execute_Destino.Eof do
+  begin
+    FTriggersAtivas.Add(DM1.FQ_Execute_Destino.FieldByName('NM_TRIGGER').AsString.Trim);
+    DM1.FQ_Execute_Destino.Next;
+  end;
+  DM1.FQ_Execute_Destino.Close;
+
+  FrmPrincipal.Log('TMigraDados - DesativarTriggers',
+    'Triggers ativas originais identificadas: ' + FTriggersAtivas.Count.ToString);
+
   DM1.FQ_DesativarTrigger_Destino.Close;
   DM1.FQ_DesativarTrigger_Destino.ExecSQL;
+  FTriggersDesativadas := True;
   FrmPrincipal.Log('TMigraDados - DesativarTriggers', 'Triggers desativadas.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
@@ -235,10 +285,26 @@ begin
       end;
     end;
   finally
-    CoUnInitialize;
+    try
+      // Restaura triggers mesmo quando uma etapa falha ou o usuário cancela.
+      try
+        RestaurarTriggers;
+      except
+        on E: Exception do
+        begin
+          vSucesso := False;
+          if vErro <> '' then
+            vErro := vErro + ' | ';
+          vErro := vErro + 'Falha ao restaurar triggers: ' + E.Message;
+        end;
+      end;
+    finally
+      CoUnInitialize;
+      FreeAndNil(FTriggersAtivas);
 
-    // Finaliza uma única vez, inclusive em cancelamentos e exceções.
-    Synchronize(FinalizaThread);
+      // Finaliza uma única vez, inclusive em cancelamentos e exceções.
+      Synchronize(FinalizaThread);
+    end;
   end;
 end;
 
