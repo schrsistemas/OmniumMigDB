@@ -598,9 +598,10 @@ begin
     end;
 
     // Um mapeamento diferente pode alterar o campo alimentado pelo generator.
-    if not SameText(
-      DM1.CDS_MappingsNM_CMP_ORG.AsString.Trim,
-      DM1.CDS_MappingsNM_CMP_DST.AsString.Trim) then
+    if (DM1.CDS_MappingsNM_CMP_DST.AsString.Trim <> '') and
+      (not SameText(
+        DM1.CDS_MappingsNM_CMP_ORG.AsString.Trim,
+        DM1.CDS_MappingsNM_CMP_DST.AsString.Trim)) then
     begin
       Result := False;
       Exit;
