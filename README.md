@@ -1,7 +1,99 @@
-Aplicativo de migração de dados de um banco de dados para o outro (Firebird).  
+# OmniumMigDB
 
-Desenvolvido em Delphi, utilizando  TFDBatchMove, TFDBatchMoveSQLReader e TFDBatchMoveSQLWriter para fazer a migração.
+Aplicativo desktop VCL desenvolvido em Delphi para migração de dados entre bancos Firebird, utilizando FireDAC Batch Move.
 
-No projeto utilizo Firebird, mas é possível fazer alterações para migrar de Firebird para outros bancos, ou vice versa. Por utilizar firebird, o projeto faz consulta as tabelas de sistema do Firebird, assim como exclui as chaves estrangeiras antes de copiar, desativa as trigguers e após concluir inclui novamente as chaves estrangeiras, triggers e recalcula os indices.
+O projeto foi criado para copiar dados de uma base de origem para uma base de destino, com tratamento de relacionamentos, triggers, generators, índices e mapeamentos de campos.
 
-No arquivo "DBConfig_Destino.ini" você informa o banco de dados para onde será copiado os dados e no arquivo "DBConfig_Origem.ini" de onde estão vindo os dados. No arquivo "Mapping.ini" você informa algumas exceções de tabelas que não são para serem copiadas ou quais campos de determinas tabelas devem ser copiados.
+## Funcionalidades identificadas no código
+
+- Conexão independente com banco de origem e banco de destino.
+- Leitura da lista de tabelas e generators da origem.
+- Migração de dados com `TFDBatchMove`, `TFDBatchMoveSQLReader` e `TFDBatchMoveSQLWriter`.
+- Mapeamento de campos e exclusão de tabelas por configuração.
+- Tratamento de chaves estrangeiras e triggers no destino durante a migração.
+- Recalculo de índices e atualização de generators ao final do processo.
+- Progresso por tabela e progresso geral.
+- Log operacional opcional.
+
+**Escopo atual:** o código consulta metadados específicos do Firebird. Migrar para outro SGBD não é apenas alterar um arquivo INI; exige adaptar consultas de catálogo, DDL e operações específicas do banco.
+
+## Requisitos
+
+- Windows.
+- IDE Delphi compatível com o projeto VCL fornecido.
+- FireDAC e driver Firebird disponíveis na instalação Delphi.
+- Acesso de leitura ao banco de origem e permissões suficientes no banco de destino para as operações de migração.
+
+O projeto está configurado inicialmente para a plataforma Win32. A disponibilidade de outras plataformas depende da configuração e das dependências da instalação Delphi utilizada.
+
+## Compilação
+
+1. Clone o repositório.
+2. Abra `OmniumMigDB.dproj` na IDE Delphi compatível.
+3. Confira a configuração e a plataforma selecionada.
+4. Compile em ambiente de desenvolvimento.
+5. Execute o aplicativo e configure as conexões de origem e destino pela janela de conexão.
+
+Não há pipeline de build Delphi automatizado identificado nesta auditoria. A compilação deve ser validada na IDE e versão Delphi efetivamente utilizadas.
+
+## Configuração dos bancos
+
+Na primeira conexão, se os arquivos locais não existirem, o aplicativo solicita os parâmetros por meio do editor de conexão FireDAC e grava os arquivos ao lado do executável:
+
+- `DBConfig_Origem.ini`
+- `DBConfig_Destino.ini`
+
+Esses arquivos contêm parâmetros de conexão e podem incluir usuário, senha e caminhos de banco. Eles são configurações locais e **não devem ser versionados**.
+
+O arquivo `Mapping.ini` armazena exceções de tabelas e mapeamentos de campos. O repositório fornece `Mapping.example.ini` como referência. O aplicativo utiliza `Mapping.ini` ao lado do executável.
+
+## Formato de mapeamento
+
+O arquivo usa seções por tabela e pares campo de origem/campo de destino:
+
+```ini
+[NOME_TABELA]
+NOME_CAMPO_ORIGEM=NOME_CAMPO_DESTINO
+```
+
+Uma seção sem campos pode ser usada como exceção para ignorar uma tabela, conforme a lógica atual de `AddMappings`.
+
+## Atenção: operação destrutiva no destino
+
+A implementação atual executa `DELETE FROM <tabela>` no destino antes de copiar os registros da tabela de origem. Também remove temporariamente chaves estrangeiras e desativa triggers para realizar o processo.
+
+Portanto:
+
+1. Faça backup verificável do banco de destino.
+2. Teste primeiro em uma cópia isolada das bases.
+3. Confirme que o destino é realmente a base que pode ser sobrescrita.
+4. Valide contagens, integridade referencial, generators e índices após a execução.
+5. Não interrompa o processo sem avaliar o estado parcial do destino e executar o procedimento de recuperação adequado.
+
+O aplicativo não deve ser tratado como uma ferramenta de sincronização incremental ou de merge: o comportamento atual substitui os dados das tabelas processadas.
+
+## Estrutura principal
+
+- `OmniumMigDB.dpr` — ponto de entrada da aplicação.
+- `OmniumMigDB.dproj` — configuração do projeto Delphi.
+- `uFrmPrincipal.pas/.dfm` — interface e coordenação da migração.
+- `uDM1.pas/.dfm` — conexões, consultas e componentes FireDAC.
+- `uMigraDados.pas` — execução da migração em thread.
+- `uFrmMapping.pas/.dfm` — interface de mapeamento.
+- `Mapping.example.ini` — exemplo de configuração de mapeamento.
+
+## Licença
+
+Este projeto contém uma licença GNU General Public License v3.0 no arquivo [LICENSE](LICENSE).
+
+## Contribuição e segurança
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — ambiente, validação e orientações de contribuição.
+- [SECURITY.md](SECURITY.md) — comunicação privada de vulnerabilidades.
+- [AGENTS.md](AGENTS.md) — instruções de engenharia do repositório.
+
+## Limitações conhecidas
+
+- A validação de compilação depende de uma instalação Delphi compatível; não foi executada nesta alteração documental.
+- Não foram identificados testes automatizados no repositório durante esta auditoria.
+- A estratégia atual de exclusão e cópia no destino requer backup e validação operacional.
