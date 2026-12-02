@@ -337,18 +337,64 @@ begin
 
     if not vPularTabela then
     begin
-      FrmPrincipal.Log('TMigraDados - CopiarDados', 'Deletando dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' do banco de destino.');
-      DM1.FQ_Execute_Destino.Close;
-      DM1.FQ_Execute_Destino.SQL.Text := 'DELETE FROM ' + FrmPrincipal.FNomeTabelaCopiando + ';';
-      DM1.FQ_Execute_Destino.ExecSQL;
+      // DELETE e BatchMove usam a mesma conexão/transação do destino.
+      // Se qualquer etapa falhar ou houver cancelamento, toda a tabela
+      // retorna ao estado anterior ao início desta cópia.
+      if DM1.FDCon_Destino.InTransaction then
+        raise Exception.Create(
+          'Já existe uma transação ativa na conexão de destino antes de processar a tabela ' +
+          FrmPrincipal.FNomeTabelaCopiando + '.');
 
-      if vTotReg > 0 then
-        FrmPrincipal.Log('TMigraDados - CopiarDados', 'Copiando ' + IntToStr(vTotReg) + ' registros da tabela ' + FrmPrincipal.FNomeTabelaCopiando + '...')
-      else
-        FrmPrincipal.Log('TMigraDados - Origem vazia', 'A tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' está vazia na origem; destino limpo.');
+      DM1.FDCon_Destino.StartTransaction;
+      try
+        FrmPrincipal.Log('TMigraDados - CopiarDados',
+          'Deletando dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando +
+          ' do banco de destino.');
 
-      DM1.BatMov.Execute;
-      FrmPrincipal.Log('TMigraDados - CopiarDados', 'Tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' processada com sucesso.');
+        DM1.FQ_Execute_Destino.Close;
+        DM1.FQ_Execute_Destino.SQL.Text :=
+          'DELETE FROM "' +
+          StringReplace(FrmPrincipal.FNomeTabelaCopiando, '"', '""',
+            [rfReplaceAll]) + '";';
+        DM1.FQ_Execute_Destino.ExecSQL;
+
+        if vTotReg > 0 then
+          FrmPrincipal.Log('TMigraDados - CopiarDados',
+            'Copiando ' + IntToStr(vTotReg) + ' registros da tabela ' +
+            FrmPrincipal.FNomeTabelaCopiando + '...')
+        else
+          FrmPrincipal.Log('TMigraDados - Origem vazia',
+            'A tabela ' + FrmPrincipal.FNomeTabelaCopiando +
+            ' está vazia na origem; destino limpo.');
+
+        DM1.BatMov.Execute;
+
+        if Terminated then
+          raise EAbort.Create('Processo cancelado pelo usuário.');
+
+        DM1.FDCon_Destino.Commit;
+      except
+        on E: Exception do
+        begin
+          if DM1.FDCon_Destino.InTransaction then
+          begin
+            try
+              DM1.FDCon_Destino.Rollback;
+            except
+              on ERollback: Exception do
+                FrmPrincipal.Log('TMigraDados - CopiarDados',
+                  'ERRO ao reverter a tabela ' +
+                  FrmPrincipal.FNomeTabelaCopiando + ': ' +
+                  ERollback.Message);
+            end;
+          end;
+          raise;
+        end;
+      end;
+
+      FrmPrincipal.Log('TMigraDados - CopiarDados',
+        'Tabela ' + FrmPrincipal.FNomeTabelaCopiando +
+        ' processada e confirmada com sucesso.');
     end
     else
       FrmPrincipal.Log('TMigraDados - CopiarDados', 'A tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' foi preservada por estar na lista de exceção.');
@@ -412,6 +458,11 @@ begin
   vSucesso := False;
   FTriggersAtivas := TStringList.Create;
   FTriggersDesativadas := False;
+
+  // A transação será controlada explicitamente por tabela, incluindo DELETE
+  // e INSERT. Mantém CommitCount para o tamanho do Array DML, mas impede
+  // que o BatchMove confirme lotes antes da conclusão da tabela.
+  DM1.BatMov.Options := DM1.BatMov.Options - [poUseTransactions];
   DM1.BatMov.OnProgress := ProgressoBatch;
 end;
 
@@ -557,7 +608,14 @@ end;
 
 procedure TMigraDados.ProgressoBatch(ASender: TObject; APhase: TFDBatchMovePhase);
 begin
-  FrmPrincipal.Log('TMigraDados - ProgressoBatch', 'Tabela: ' + FrmPrincipal.FNomeTabelaCopiando + '. Total Inserido: ' + DM1.BatMov.WriteCount.ToString);
+  // Permite que o cancelamento interrompa a tabela em andamento.
+  // A exceção propaga até CopiarDados, que reverte a transação da tabela.
+  if Terminated then
+    raise EAbort.Create('Processo cancelado pelo usuário.');
+
+  FrmPrincipal.Log('TMigraDados - ProgressoBatch',
+    'Tabela: ' + FrmPrincipal.FNomeTabelaCopiando +
+    '. Total Inserido: ' + DM1.BatMov.WriteCount.ToString);
   Synchronize(ProgressoBatchSync);
 end;
 
