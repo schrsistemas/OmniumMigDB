@@ -20,6 +20,7 @@ type
     FLogMensagem: string;
     procedure Log(const AOrigem, AMensagem: string);
     procedure LogSync;
+    procedure PublicarMetadadosSync;
     procedure FinalizaThread;
     procedure GetData;
     procedure DesativarTriggers;
@@ -71,7 +72,7 @@ begin
 
   Log('TMigraDados - AddChavesEstrangeiras', 'Adicionando Chaves Estrangeiras...');
   FDM.FQ_Script_Destino.SQLScripts.Clear;
-  FDM.FQ_Script_Destino.ExecuteScript(FrmPrincipal.ScriptAddChaveEstrangeira);
+  FDM.FQ_Script_Destino.ExecuteScript(FDM.ScriptAddChaveEstrangeira);
   Log('TMigraDados - AddChavesEstrangeiras', 'Chaves Estrangeiras adicionadas.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
@@ -227,7 +228,7 @@ var
   end;
 
 begin
-  if FrmPrincipal.ScriptAddChaveEstrangeira.Count = 0 then
+  if FDM.ScriptAddChaveEstrangeira.Count = 0 then
     Exit;
 
   ErrosRestauracao := TStringList.Create;
@@ -235,9 +236,9 @@ begin
     Log('TMigraDados - RestaurarChavesEstrangeiras',
       'Verificando e restaurando as chaves estrangeiras ausentes...');
 
-    for I := 0 to FrmPrincipal.ScriptAddChaveEstrangeira.Count - 1 do
+    for I := 0 to FDM.ScriptAddChaveEstrangeira.Count - 1 do
   begin
-    SQL := FrmPrincipal.ScriptAddChaveEstrangeira[I];
+    SQL := FDM.ScriptAddChaveEstrangeira[I];
     P := Pos('ALTER TABLE ', SQL);
     if P = 0 then
       raise Exception.Create('Script de FK inválido: ALTER TABLE não encontrado.');
@@ -545,7 +546,7 @@ begin
 
   Log('TMigraDados - ExcluirChavesEstrangeiras', 'Excluindo Chaves Estrangeiras...');
   FDM.FQ_Script_Destino.SQLScripts.Clear;
-  FDM.FQ_Script_Destino.ExecuteScript(FrmPrincipal.ScriptDropChaveEstrangeira);
+  FDM.FQ_Script_Destino.ExecuteScript(FDM.ScriptDropChaveEstrangeira);
   Log('TMigraDados - ExcluirChavesEstrangeiras', 'Chaves Estrangeiras excluídas.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
@@ -568,7 +569,7 @@ begin
       FDM.BatMov.Options := FDM.BatMov.Options - [poUseTransactions];
       FDM.BatMov.OnProgress := ProgressoBatch;
 
-      Synchronize(GetData);
+      GetData;
 
       if Terminated then
         raise EAbort.Create('Processo cancelado pelo usuário.');
@@ -653,10 +654,23 @@ end;
 
 procedure TMigraDados.GetData;
 begin
-  FrmPrincipal.TempoInicio := Now;
+  Log('TMigraDados - GetData', 'Abrindo metadados de origem e destino...');
   FDM.AbreTabelas;
-  FrmPrincipal.SetaValorGaugeTotal;
+  Synchronize(PublicarMetadadosSync);
+  Log('TMigraDados - GetData', 'Metadados carregados.');
   Synchronize(FrmPrincipal.SalvaLog);
+end;
+
+procedure TMigraDados.PublicarMetadadosSync;
+begin
+  // Somente a publicação de valores e listas para a UI ocorre na thread principal.
+  FrmPrincipal.QuantTatelas := FDM.QuantidadeTabelas;
+  FrmPrincipal.QuantGenerators := FDM.QuantidadeGenerators;
+  FrmPrincipal.ScriptAddChaveEstrangeira.Assign(FDM.ScriptAddChaveEstrangeira);
+  FrmPrincipal.ScriptDropChaveEstrangeira.Assign(FDM.ScriptDropChaveEstrangeira);
+  FrmPrincipal.ScriptRecalculoIndices.Assign(FDM.ScriptRecalculoIndices);
+  FrmPrincipal.SetaValorGaugeTotal;
+  FrmPrincipal.SalvaScripts;
 end;
 
 procedure TMigraDados.ProgressoBatch(ASender: TObject; APhase: TFDBatchMovePhase);
@@ -684,7 +698,7 @@ begin
 
   Log('TMigraDados - RecalculaIndices', 'Recalculando indices...');
   FDM.FQ_Script_Destino.SQLScripts.Clear;
-  FDM.FQ_Script_Destino.ExecuteScript(FrmPrincipal.ScriptRecalculoIndices);
+  FDM.FQ_Script_Destino.ExecuteScript(FDM.ScriptRecalculoIndices);
   Log('TMigraDados - RecalculaIndices', 'Indices recalculados.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
