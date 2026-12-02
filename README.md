@@ -14,6 +14,7 @@ O projeto foi criado para copiar dados de uma base de origem para uma base de de
 - Recalculo de índices e atualização de generators ao final do processo.
 - Progresso por tabela e progresso geral.
 - Log operacional opcional.
+- DataModule FireDAC dedicado à execução da thread de migração, com cópia dos parâmetros de conexão e dos mapeamentos antes do início do processamento.
 
 **Escopo atual:** o código consulta metadados específicos do Firebird. Migrar para outro SGBD não é apenas alterar um arquivo INI; exige adaptar consultas de catálogo, DDL e operações específicas do banco.
 
@@ -99,7 +100,9 @@ Este projeto contém uma licença GNU General Public License v3.0 no arquivo [LI
 
 ## Limitações conhecidas
 
-- A validação de compilação depende de uma instalação Delphi compatível; não foi executada nesta alteração documental.
+- A thread de migração instancia seu próprio `TDM1` e seus componentes FireDAC; os parâmetros e os mapeamentos são capturados antes de iniciar a thread. O `FDManager` é ativado antes da criação da thread.
+- O DataModule dedicado é usado exclusivamente pela execução da migração, sem compartilhar conexões, queries ou Batch Move com o DataModule visual principal.
+- A validação de compilação depende de uma instalação Delphi compatível; não foi executada nesta alteração.
 - Não foram identificados testes automatizados no repositório durante esta auditoria.
 - A estratégia atual de exclusão e cópia no destino requer backup e validação operacional.
 - A sincronização de generators é suspensa quando há tabelas preservadas por exceção ou mapeamentos que renomeiam campos, pois o aplicativo não mantém uma relação explícita entre generator, tabela e campo. Nesses casos, os generators do destino devem ser validados manualmente.
