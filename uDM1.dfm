@@ -71,14 +71,6 @@ object DM1: TDM1
         'NAME')
     Left = 568
     Top = 104
-    object FQ_AddChavesEstrangeiras_DestinoTX_ADD_CHV_ETG: TMemoField
-      AutoGenerateValue = arDefault
-      FieldName = 'TX_ADD_CHV_ETG'
-      Origin = 'TX_ADD_CHV_ETG'
-      ProviderFlags = []
-      ReadOnly = True
-      BlobType = ftMemo
-    end
   end
   object FQ_DropChavesEstrangeiras_Destino: TFDQuery
     Connection = FDCon_Destino
@@ -92,14 +84,6 @@ object DM1: TDM1
       'AND I.RDB$FOREIGN_KEY IS NOT NULL    ')
     Left = 568
     Top = 176
-    object FQ_DropChavesEstrangeiras_DestinoTX_DRP_CHV_ETG: TWideStringField
-      AutoGenerateValue = arDefault
-      FieldName = 'TX_DRP_CHV_ETG'
-      Origin = 'TX_DRP_CHV_ETG'
-      ProviderFlags = []
-      ReadOnly = True
-      Size = 92
-    end
   end
   object FQ_Generators_Origem: TFDQuery
     Connection = FDCon_Origem
