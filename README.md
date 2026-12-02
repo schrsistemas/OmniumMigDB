@@ -101,7 +101,8 @@ Este projeto contém uma licença GNU General Public License v3.0 no arquivo [LI
 
 ## Limitações conhecidas
 
-- A thread de migração instancia seu próprio `TDM1` e seus componentes FireDAC; os parâmetros e os mapeamentos são capturados antes de iniciar a thread. O `FDManager` é ativado antes da criação da thread.
+- A thread de migração instancia seu próprio `TDM1` e seus componentes FireDAC; os parâmetros e os mapeamentos são capturados antes de iniciar a thread. O `FDManager` é ativado antes da criação da thread e as conexões privadas são abertas dentro da worker.
+- O cursor VCL do FireDAC é desabilitado no DataModule da worker; o progresso visual é publicado pela sincronização com a interface.
 - A leitura de metadados e a montagem dos scripts de FKs/índices também ocorrem no DataModule dedicado. As listas são copiadas para a interface apenas para exibição e gravação opcional.
 - O DataModule dedicado é usado exclusivamente pela execução da migração, sem compartilhar conexões, queries, scripts ou Batch Move com o DataModule visual principal.
 - A validação de compilação depende de uma instalação Delphi compatível; não foi executada nesta alteração.
