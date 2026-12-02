@@ -53,6 +53,22 @@ uses uFrmPrincipal;
 {$R *.dfm}
 
 
+constructor TDM1.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FScriptAddChaveEstrangeira := TStringList.Create;
+  FScriptDropChaveEstrangeira := TStringList.Create;
+  FScriptRecalculoIndices := TStringList.Create;
+end;
+
+destructor TDM1.Destroy;
+begin
+  FreeAndNil(FScriptAddChaveEstrangeira);
+  FreeAndNil(FScriptDropChaveEstrangeira);
+  FreeAndNil(FScriptRecalculoIndices);
+  inherited Destroy;
+end;
+
 procedure TDM1.AbreTabelas;
 var
   NomeConstraint, NomeTabela, NomeTabelaRef: string;
@@ -93,29 +109,28 @@ var
       SQL := SQL + ' ON DELETE ' + RegraDelete;
     if (RegraUpdate <> '') and (not SameText(RegraUpdate, 'NO ACTION')) then
       SQL := SQL + ' ON UPDATE ' + RegraUpdate;
-    FrmPrincipal.ScriptAddChaveEstrangeira.Add(SQL + ';');
+    FScriptAddChaveEstrangeira.Add(SQL + ';');
   end;
 
 begin
-  FrmPrincipal.Log('TDM1 - AbreTabelas', 'Abrindo tabelas...');
   CamposFK := TStringList.Create;
   CamposRef := TStringList.Create;
   try
     try
-      FrmPrincipal.ScriptAddChaveEstrangeira.Clear;
-      FrmPrincipal.ScriptDropChaveEstrangeira.Clear;
-      FrmPrincipal.ScriptRecalculoIndices.Clear;
+      FScriptAddChaveEstrangeira.Clear;
+      FScriptDropChaveEstrangeira.Clear;
+      FScriptRecalculoIndices.Clear;
 
       FQ_ListaTabelas_Origem.Close;
       FQ_ListaTabelas_Origem.Open;
       FQ_ListaTabelas_Origem.FetchAll;
-      FrmPrincipal.QuantTatelas := FQ_ListaTabelas_Origem.RecordCount;
+      QuantidadeTabelas := FQ_ListaTabelas_Origem.RecordCount;
       FQ_ListaTabelas_Origem.First;
 
       FQ_Generators_Origem.Close;
       FQ_Generators_Origem.Open;
       FQ_Generators_Origem.FetchAll;
-      FrmPrincipal.QuantGenerators := FQ_Generators_Origem.RecordCount;
+      QuantidadeGenerators := FQ_Generators_Origem.RecordCount;
       FQ_Generators_Origem.First;
 
       FQ_ListaIndices_Destino.Close;
@@ -124,7 +139,7 @@ begin
       FQ_ListaIndices_Destino.First;
       while not FQ_ListaIndices_Destino.Eof do
       begin
-        FrmPrincipal.ScriptRecalculoIndices.Add(
+        FScriptRecalculoIndices.Add(
           FQ_ListaIndices_Destino.FieldByName('NM_IND').AsString.Trim);
         FQ_ListaIndices_Destino.Next;
       end;
@@ -144,7 +159,7 @@ begin
       FQ_DropChavesEstrangeiras_Destino.FetchAll;
       while not FQ_DropChavesEstrangeiras_Destino.Eof do
       begin
-        FrmPrincipal.ScriptDropChaveEstrangeira.Add(
+        FScriptDropChaveEstrangeira.Add(
           FQ_DropChavesEstrangeiras_Destino.FieldByName('TX_DRP_CHV_ETG').AsString.Trim);
         FQ_DropChavesEstrangeiras_Destino.Next;
       end;
@@ -205,12 +220,10 @@ begin
       Self.BatMov.LogFileAction := laNone;
       Self.BatMov.Reader := Self.BatMovReader;
       Self.BatMov.Writer := Self.BatMovWriter;
-      FrmPrincipal.SalvaScripts;
-      FrmPrincipal.Log('TDM1 - AbreTabelas', 'Tabelas abertas.');
+
     except
       on E: Exception do
       begin
-        FrmPrincipal.Log('TDM1 - AbreTabelas', 'Erro ao abrir as tabelas: ' + E.Message);
         raise Exception.Create('Erro ao abrir as tabelas: ' + E.Message);
       end;
     end;
