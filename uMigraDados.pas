@@ -17,6 +17,7 @@ type
     procedure DesativarTriggers;
     procedure AtivarTriggers;
     procedure RestaurarTriggers;
+    procedure RestaurarChavesEstrangeiras;
     procedure CopiarDados;
     procedure ExcluirChavesEstrangeiras;
     procedure AddChavesEstrangeiras;
@@ -69,6 +70,93 @@ begin
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
   Synchronize(FrmPrincipal.SalvaLog);
+end;
+
+procedure TMigraDados.RestaurarChavesEstrangeiras;
+var
+  I, P: Integer;
+  SQL, NomeTabela, NomeConstraint: string;
+
+  function LerIdentificador(const Texto: string; var Posicao: Integer): string;
+  begin
+    Result := '';
+    while (Posicao <= Length(Texto)) and (Texto[Posicao] <> '"') do
+      Inc(Posicao);
+    if Posicao > Length(Texto) then
+      raise Exception.Create('Identificador SQL não encontrado no script de FK.');
+    Inc(Posicao);
+    while Posicao <= Length(Texto) do
+    begin
+      if Texto[Posicao] = '"' then
+      begin
+        if (Posicao < Length(Texto)) and (Texto[Posicao + 1] = '"') then
+        begin
+          Result := Result + '"';
+          Inc(Posicao, 2);
+        end
+        else
+        begin
+          Inc(Posicao);
+          Exit;
+        end;
+      end
+      else
+      begin
+        Result := Result + Texto[Posicao];
+        Inc(Posicao);
+      end;
+    end;
+    raise Exception.Create('Identificador SQL com aspas não finalizadas no script de FK.');
+  end;
+
+begin
+  if FrmPrincipal.ScriptAddChaveEstrangeira.Count = 0 then
+    Exit;
+
+  FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+    'Verificando e restaurando as chaves estrangeiras ausentes...');
+
+  for I := 0 to FrmPrincipal.ScriptAddChaveEstrangeira.Count - 1 do
+  begin
+    SQL := FrmPrincipal.ScriptAddChaveEstrangeira[I];
+    P := Pos('ALTER TABLE ', SQL);
+    if P = 0 then
+      raise Exception.Create('Script de FK inválido: ALTER TABLE não encontrado.');
+    Inc(P, Length('ALTER TABLE '));
+    NomeTabela := LerIdentificador(SQL, P);
+
+    P := Pos('ADD CONSTRAINT ', SQL);
+    if P = 0 then
+      raise Exception.Create('Script de FK inválido: ADD CONSTRAINT não encontrado.');
+    Inc(P, Length('ADD CONSTRAINT '));
+    NomeConstraint := LerIdentificador(SQL, P);
+
+    DM1.FQ_Execute_Destino.Close;
+    DM1.FQ_Execute_Destino.SQL.Text :=
+      'SELECT COUNT(*) AS NR_QTD ' +
+      'FROM RDB$RELATION_CONSTRAINTS ' +
+      'WHERE RDB$CONSTRAINT_TYPE = ''FOREIGN KEY'' ' +
+      'AND RDB$RELATION_NAME = :NM_TABELA ' +
+      'AND RDB$CONSTRAINT_NAME = :NM_CONSTRAINT';
+    DM1.FQ_Execute_Destino.ParamByName('NM_TABELA').AsString := NomeTabela;
+    DM1.FQ_Execute_Destino.ParamByName('NM_CONSTRAINT').AsString := NomeConstraint;
+    DM1.FQ_Execute_Destino.Open;
+
+    if DM1.FQ_Execute_Destino.FieldByName('NR_QTD').AsInteger = 0 then
+    begin
+      DM1.FQ_Execute_Destino.Close;
+      DM1.FQ_Execute_Destino.SQL.Text := SQL;
+      DM1.FQ_Execute_Destino.ExecSQL;
+      FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+        'Constraint restaurada: ' + NomeTabela + '.' + NomeConstraint);
+    end
+    else
+      DM1.FQ_Execute_Destino.Close;
+  end;
+
+  DM1.FQ_Execute_Destino.Close;
+  FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+    'Verificação e restauração das chaves estrangeiras concluídas.');
 end;
 
 procedure TMigraDados.RestaurarTriggers;
@@ -289,6 +377,19 @@ begin
     end;
   finally
     try
+      // Restaura somente FKs ausentes: cobre falha parcial no DROP/ADD e cancelamento.
+      try
+        RestaurarChavesEstrangeiras;
+      except
+        on E: Exception do
+        begin
+          vSucesso := False;
+          if vErro <> '' then
+            vErro := vErro + ' | ';
+          vErro := vErro + 'Falha ao restaurar chaves estrangeiras: ' + E.Message;
+        end;
+      end;
+
       // Restaura triggers mesmo quando uma etapa falha ou o usuário cancela.
       try
         RestaurarTriggers;
