@@ -2,7 +2,7 @@ unit uMigraDados;
 
 interface
 
-uses Classes, SysUtils, StrUtils, ActiveX, Forms, DateUtils, FireDAC.Comp.BatchMove, Math, Variants;
+uses Classes, SysUtils, StrUtils, ActiveX, Forms, DateUtils, FireDAC.Comp.BatchMove, Math, Variants, uDM1;
 
 type
   TMigraDados = class(TThread)
@@ -46,7 +46,7 @@ implementation
 
 { TMigraDados }
 
-uses uDM1, uFrmPrincipal;
+uses uFrmPrincipal;
 
 procedure TMigraDados.AddChavesEstrangeiras;
 begin
