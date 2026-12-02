@@ -180,10 +180,10 @@ object DM1: TDM1
     Connection = FDCon_Destino
     SQL.Strings = (
       'SELECT DISTINCT'
-      
-        '  '#39'SET STATISTICS INDEX '#39' || TRIM(R.RDB$INDEX_NAME) || '#39';'#39' NM_IN' +
-        'D'
+      '  '#39'SET STATISTICS INDEX "'#39' || REPLACE(TRIM(R.RDB$INDEX_NAME), '#39'"'#39', '#39'""'#39) || '#39'";'#39' NM_IND'
       'FROM RDB$INDICES R'
+      'WHERE (R.RDB$SYSTEM_FLAG = 0 OR R.RDB$SYSTEM_FLAG IS NULL)'
+      'AND R.RDB$INDEX_INACTIVE = 0'
       'ORDER BY 1')
     Left = 400
     Top = 256
@@ -197,4 +197,5 @@ object DM1: TDM1
       Size = 100
     end
   end
+
 end
