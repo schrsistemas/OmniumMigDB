@@ -77,6 +77,101 @@ var
   I, P: Integer;
   SQL, NomeTabela, NomeConstraint: string;
 
+  function IdentificadorSQL(const Valor: string): string;
+  begin
+    Result := '"' + StringReplace(Valor.Trim, '"', '""', [rfReplaceAll]) + '"';
+  end;
+
+  function DiagnosticarRegistrosOrfaos(const ATabela,
+    AConstraint: string): string;
+  var
+    CamposFilhos, CamposPais: TStringList;
+    TabelaPai, CondicaoJoin, CondicaoNulos, SQLDiagnostico: string;
+    J, Quantidade: Integer;
+  begin
+    Result := 'Diagnóstico de órfãos indisponível.';
+    CamposFilhos := TStringList.Create;
+    CamposPais := TStringList.Create;
+    try
+      DM1.FQ_Execute_Destino.Close;
+      DM1.FQ_Execute_Destino.SQL.Text :=
+        'SELECT TRIM(RC2.RDB$RELATION_NAME) AS NM_TABELA_PAI, ' +
+        'TRIM(IS1.RDB$FIELD_NAME) AS NM_CAMPO_FILHO, ' +
+        'TRIM(IS2.RDB$FIELD_NAME) AS NM_CAMPO_PAI ' +
+        'FROM RDB$RELATION_CONSTRAINTS RC ' +
+        'JOIN RDB$REF_CONSTRAINTS RFC ' +
+        'ON RFC.RDB$CONSTRAINT_NAME = RC.RDB$CONSTRAINT_NAME ' +
+        'JOIN RDB$INDICES I ON I.RDB$INDEX_NAME = RC.RDB$INDEX_NAME ' +
+        'JOIN RDB$INDICES I2 ON I2.RDB$INDEX_NAME = I.RDB$FOREIGN_KEY ' +
+        'JOIN RDB$RELATION_CONSTRAINTS RC2 ' +
+        'ON RC2.RDB$INDEX_NAME = I2.RDB$INDEX_NAME ' +
+        'AND RC2.RDB$CONSTRAINT_TYPE IN (''PRIMARY KEY'', ''UNIQUE'') ' +
+        'JOIN RDB$INDEX_SEGMENTS IS1 ' +
+        'ON IS1.RDB$INDEX_NAME = I.RDB$INDEX_NAME ' +
+        'JOIN RDB$INDEX_SEGMENTS IS2 ' +
+        'ON IS2.RDB$INDEX_NAME = I2.RDB$INDEX_NAME ' +
+        'AND IS2.RDB$FIELD_POSITION = IS1.RDB$FIELD_POSITION ' +
+        'WHERE RC.RDB$CONSTRAINT_TYPE = ''FOREIGN KEY'' ' +
+        'AND RC.RDB$RELATION_NAME = :NM_TABELA ' +
+        'AND RC.RDB$CONSTRAINT_NAME = :NM_CONSTRAINT ' +
+        'ORDER BY IS1.RDB$FIELD_POSITION';
+      DM1.FQ_Execute_Destino.ParamByName('NM_TABELA').AsString := ATabela;
+      DM1.FQ_Execute_Destino.ParamByName('NM_CONSTRAINT').AsString := AConstraint;
+      DM1.FQ_Execute_Destino.Open;
+
+      TabelaPai := '';
+      while not DM1.FQ_Execute_Destino.Eof do
+      begin
+        TabelaPai := DM1.FQ_Execute_Destino.FieldByName('NM_TABELA_PAI').AsString.Trim;
+        CamposFilhos.Add(DM1.FQ_Execute_Destino.FieldByName('NM_CAMPO_FILHO').AsString.Trim);
+        CamposPais.Add(DM1.FQ_Execute_Destino.FieldByName('NM_CAMPO_PAI').AsString.Trim);
+        DM1.FQ_Execute_Destino.Next;
+      end;
+      DM1.FQ_Execute_Destino.Close;
+
+      if (TabelaPai = '') or (CamposFilhos.Count = 0) or
+        (CamposFilhos.Count <> CamposPais.Count) then
+      begin
+        Result := 'Não foi possível recuperar os metadados dos campos da FK.';
+        Exit;
+      end;
+
+      CondicaoJoin := '';
+      CondicaoNulos := '';
+      for J := 0 to CamposFilhos.Count - 1 do
+      begin
+        if J > 0 then
+        begin
+          CondicaoJoin := CondicaoJoin + ' AND ';
+          CondicaoNulos := CondicaoNulos + ' AND ';
+        end;
+        CondicaoJoin := CondicaoJoin + 'C.' +
+          IdentificadorSQL(CamposFilhos[J]) + ' = P.' +
+          IdentificadorSQL(CamposPais[J]);
+        CondicaoNulos := CondicaoNulos + 'C.' +
+          IdentificadorSQL(CamposFilhos[J]) + ' IS NOT NULL';
+      end;
+
+      SQLDiagnostico := 'SELECT COUNT(*) AS NR_ORFAOS FROM ' +
+        IdentificadorSQL(ATabela) + ' C LEFT JOIN ' +
+        IdentificadorSQL(TabelaPai) + ' P ON ' + CondicaoJoin +
+        ' WHERE ' + CondicaoNulos + ' AND P.' +
+        IdentificadorSQL(CamposPais[0]) + ' IS NULL';
+
+      DM1.FQ_Execute_Destino.SQL.Text := SQLDiagnostico;
+      DM1.FQ_Execute_Destino.Open;
+      Quantidade := DM1.FQ_Execute_Destino.FieldByName('NR_ORFAOS').AsInteger;
+      DM1.FQ_Execute_Destino.Close;
+
+      Result := 'Registros filhos sem pai correspondente: ' +
+        Quantidade.ToString + '.';
+    finally
+      DM1.FQ_Execute_Destino.Close;
+      CamposFilhos.Free;
+      CamposPais.Free;
+    end;
+  end;
+
   function LerIdentificador(const Texto: string; var Posicao: Integer): string;
   begin
     Result := '';
@@ -146,9 +241,23 @@ begin
     begin
       DM1.FQ_Execute_Destino.Close;
       DM1.FQ_Execute_Destino.SQL.Text := SQL;
-      DM1.FQ_Execute_Destino.ExecSQL;
-      FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
-        'Constraint restaurada: ' + NomeTabela + '.' + NomeConstraint);
+      try
+        DM1.FQ_Execute_Destino.ExecSQL;
+        FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+          'Constraint restaurada: ' + NomeTabela + '.' + NomeConstraint);
+      except
+        on E: Exception do
+        begin
+          try
+            SQL := DiagnosticarRegistrosOrfaos(NomeTabela, NomeConstraint);
+          except
+            on EDiagnostico: Exception do
+              SQL := 'Falha no diagnóstico de integridade: ' + EDiagnostico.Message;
+          end;
+          raise Exception.Create('Falha ao recriar FK ' + NomeTabela + '.' +
+            NomeConstraint + ': ' + E.Message + ' ' + SQL);
+        end;
+      end;
     end
     else
       DM1.FQ_Execute_Destino.Close;
