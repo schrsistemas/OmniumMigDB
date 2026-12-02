@@ -4,11 +4,6 @@ object DM1: TDM1
   Width = 700
   object FDCon_Destino: TFDConnection
     Params.Strings = (
-      'User_Name=sysdba'
-      'Password=masterkey'
-      
-        'Database=D:\Dev\Binarios\Omnium\Convers'#227'o\OmniumMigDB\Bancos\Des' +
-        'tino.FDB'
       'DriverID=FB')
     LoginPrompt = False
     Left = 496
@@ -25,9 +20,6 @@ object DM1: TDM1
   end
   object FDCon_Origem: TFDConnection
     Params.Strings = (
-      'User_Name=sysdba'
-      'Password=masterkey'
-      'Database=D:\Omnium\DATABASE.FDB'
       'DriverID=FB')
     LoginPrompt = False
     Left = 48
