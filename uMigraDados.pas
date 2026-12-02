@@ -310,6 +310,14 @@ end;
 procedure TMigraDados.CopiarDados;
 var
   vTotReg: Integer;
+
+  function IdentificadorFirebird(const Nome: string): string;
+  begin
+    // Escapa identificadores delimitados, preservando nomes com espaços,
+    // palavras reservadas e letras minúsculas/maiúsculas sensíveis.
+    Result := '"' + StringReplace(Nome.Trim, '"', '""', [rfReplaceAll]) + '"';
+  end;
+
 begin
   DM1.FQ_ListaTabelas_Origem.First;
   while not DM1.FQ_ListaTabelas_Origem.Eof do
@@ -320,7 +328,9 @@ begin
     FrmPrincipal.FNomeTabelaCopiando := DM1.FQ_ListaTabelas_OrigemNM_TAB.AsString.Trim;
 
     DM1.FQ_Execute_Origem.Close;
-    DM1.FQ_Execute_Origem.SQL.Text := 'SELECT COUNT(*) NR_QTD_TOT_REG FROM ' + FrmPrincipal.FNomeTabelaCopiando + ';'; // Quantidade de registros a serem inseridos
+    DM1.FQ_Execute_Origem.SQL.Text :=
+      'SELECT COUNT(*) NR_QTD_TOT_REG FROM ' +
+      IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando) + ';';
     DM1.FQ_Execute_Origem.Open;
     vTotReg := DM1.FQ_Execute_Origem.FieldByName('NR_QTD_TOT_REG').AsInteger;
 
@@ -330,8 +340,10 @@ begin
     vTotRegTab := vTotReg + 1;
     Synchronize(SetaValorGaugeItemTotRegTab);
 
-    DM1.BatMovReader.TableName := FrmPrincipal.FNomeTabelaCopiando;
-    DM1.BatMovWriter.TableName := FrmPrincipal.FNomeTabelaCopiando;
+    DM1.BatMovReader.TableName :=
+      IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando);
+    DM1.BatMovWriter.TableName :=
+      IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando);
     vPularTabela := False;
     AddMappings;
 
@@ -353,9 +365,8 @@ begin
 
         DM1.FQ_Execute_Destino.Close;
         DM1.FQ_Execute_Destino.SQL.Text :=
-          'DELETE FROM "' +
-          StringReplace(FrmPrincipal.FNomeTabelaCopiando, '"', '""',
-            [rfReplaceAll]) + '";';
+          'DELETE FROM ' +
+          IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando) + ';';
         DM1.FQ_Execute_Destino.ExecSQL;
 
         if vTotReg > 0 then
