@@ -102,6 +102,9 @@ begin
   DM1.FQ_ListaTabelas_Origem.First;
   while not DM1.FQ_ListaTabelas_Origem.Eof do
   begin
+    if Terminated then
+      raise EAbort.Create('Processo cancelado pelo usuário.');
+
     FrmPrincipal.FNomeTabelaCopiando := DM1.FQ_ListaTabelas_OrigemNM_TAB.AsString.Trim;
 
     DM1.FQ_Execute_Origem.Close;
