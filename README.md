@@ -15,6 +15,7 @@ O projeto foi criado para copiar dados de uma base de origem para uma base de de
 - Progresso por tabela e progresso geral.
 - Log operacional opcional.
 - DataModule FireDAC dedicado à execução da thread de migração, com cópia dos parâmetros de conexão e dos mapeamentos antes do início do processamento.
+- Carregamento de metadados, montagem de scripts de FKs e índices e execução do Batch Move realizados no DataModule da própria thread; somente a publicação de progresso, logs e scripts para a interface é sincronizada com a thread principal.
 
 **Escopo atual:** o código consulta metadados específicos do Firebird. Migrar para outro SGBD não é apenas alterar um arquivo INI; exige adaptar consultas de catálogo, DDL e operações específicas do banco.
 
@@ -101,7 +102,8 @@ Este projeto contém uma licença GNU General Public License v3.0 no arquivo [LI
 ## Limitações conhecidas
 
 - A thread de migração instancia seu próprio `TDM1` e seus componentes FireDAC; os parâmetros e os mapeamentos são capturados antes de iniciar a thread. O `FDManager` é ativado antes da criação da thread.
-- O DataModule dedicado é usado exclusivamente pela execução da migração, sem compartilhar conexões, queries ou Batch Move com o DataModule visual principal.
+- A leitura de metadados e a montagem dos scripts de FKs/índices também ocorrem no DataModule dedicado. As listas são copiadas para a interface apenas para exibição e gravação opcional.
+- O DataModule dedicado é usado exclusivamente pela execução da migração, sem compartilhar conexões, queries, scripts ou Batch Move com o DataModule visual principal.
 - A validação de compilação depende de uma instalação Delphi compatível; não foi executada nesta alteração.
 - Não foram identificados testes automatizados no repositório durante esta auditoria.
 - A estratégia atual de exclusão e cópia no destino requer backup e validação operacional.
