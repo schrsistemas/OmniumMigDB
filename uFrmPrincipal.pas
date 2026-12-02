@@ -8,7 +8,7 @@ interface
 
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes, Vcl.Graphics,
-  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Buttons, Vcl.Samples.Gauges, FireDAC.VCLUI.ConnEdit,
+  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Buttons, Vcl.Samples.Gauges, FireDAC.VCLUI.ConnEdit, FireDAC.Comp.Client,
   IniFiles, Math, Vcl.ExtCtrls, MidasLib;
 
 type
@@ -111,6 +111,9 @@ end;
 
 procedure TFrmPrincipal.BtnMigrarClick(Sender: TObject);
 begin
+  // A documentação do FireDAC exige FDManager ativo antes de iniciar threads.
+  FDManager.Active := True;
+
   DesabilitaControles(True);
   Application.ProcessMessages;
   GauMigItem.Progress := 0;
