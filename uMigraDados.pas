@@ -18,6 +18,8 @@ type
     FMappingData: OleVariant;
     FLogOrigem: string;
     FLogMensagem: string;
+    FNomeTabela: string;
+    procedure AtualizarTabelaAtualSync;
     procedure Log(const AOrigem, AMensagem: string);
     procedure LogSync;
     procedure PublicarMetadadosSync;
@@ -50,6 +52,11 @@ type
 implementation
 
 { TMigraDados }
+
+procedure TMigraDados.AtualizarTabelaAtualSync;
+begin
+  FrmPrincipal.FNomeTabelaCopiando := FNomeTabela;
+end;
 
 procedure TMigraDados.Log(const AOrigem, AMensagem: string);
 begin
@@ -346,25 +353,26 @@ begin
     if Terminated then
       raise EAbort.Create('Processo cancelado pelo usuário.');
 
-    FrmPrincipal.FNomeTabelaCopiando := FDM.FQ_ListaTabelas_OrigemNM_TAB.AsString.Trim;
+    FNomeTabela := FDM.FQ_ListaTabelas_OrigemNM_TAB.AsString.Trim;
+    Synchronize(AtualizarTabelaAtualSync);
 
     FDM.FQ_Execute_Origem.Close;
     FDM.FQ_Execute_Origem.SQL.Text :=
       'SELECT COUNT(*) NR_QTD_TOT_REG FROM ' +
-      IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando) + ';';
+      IdentificadorFirebird(FNomeTabela) + ';';
     FDM.FQ_Execute_Origem.Open;
     vTotReg := FDM.FQ_Execute_Origem.FieldByName('NR_QTD_TOT_REG').AsInteger;
 
-    Log('TMigraDados - CopiarDados', 'Tabela ' + FrmPrincipal.FNomeTabelaCopiando + ', ' + IntToStr(vTotReg) + ' registros.');
+    Log('TMigraDados - CopiarDados', 'Tabela ' + FNomeTabela + ', ' + IntToStr(vTotReg) + ' registros.');
     Synchronize(FrmPrincipal.GaugeTotal_Progresso);
 
     vTotRegTab := vTotReg + 1;
     Synchronize(SetaValorGaugeItemTotRegTab);
 
     FDM.BatMovReader.TableName :=
-      IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando);
+      IdentificadorFirebird(FNomeTabela);
     FDM.BatMovWriter.TableName :=
-      IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando);
+      IdentificadorFirebird(FNomeTabela);
     vPularTabela := False;
     AddMappings;
 
@@ -376,27 +384,27 @@ begin
       if FDM.FDCon_Destino.InTransaction then
         raise Exception.Create(
           'Já existe uma transação ativa na conexão de destino antes de processar a tabela ' +
-          FrmPrincipal.FNomeTabelaCopiando + '.');
+          FNomeTabela + '.');
 
       FDM.FDCon_Destino.StartTransaction;
       try
         Log('TMigraDados - CopiarDados',
-          'Deletando dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando +
+          'Deletando dados da tabela ' + FNomeTabela +
           ' do banco de destino.');
 
         FDM.FQ_Execute_Destino.Close;
         FDM.FQ_Execute_Destino.SQL.Text :=
           'DELETE FROM ' +
-          IdentificadorFirebird(FrmPrincipal.FNomeTabelaCopiando) + ';';
+          IdentificadorFirebird(FNomeTabela) + ';';
         FDM.FQ_Execute_Destino.ExecSQL;
 
         if vTotReg > 0 then
           Log('TMigraDados - CopiarDados',
             'Copiando ' + IntToStr(vTotReg) + ' registros da tabela ' +
-            FrmPrincipal.FNomeTabelaCopiando + '...')
+            FNomeTabela + '...')
         else
           Log('TMigraDados - Origem vazia',
-            'A tabela ' + FrmPrincipal.FNomeTabelaCopiando +
+            'A tabela ' + FNomeTabela +
             ' está vazia na origem; destino limpo.');
 
         FDM.BatMov.Execute;
@@ -416,7 +424,7 @@ begin
               on ERollback: Exception do
                 Log('TMigraDados - CopiarDados',
                   'ERRO ao reverter a tabela ' +
-                  FrmPrincipal.FNomeTabelaCopiando + ': ' +
+                  FNomeTabela + ': ' +
                   ERollback.Message);
             end;
           end;
@@ -425,11 +433,11 @@ begin
       end;
 
       Log('TMigraDados - CopiarDados',
-        'Tabela ' + FrmPrincipal.FNomeTabelaCopiando +
+        'Tabela ' + FNomeTabela +
         ' processada e confirmada com sucesso.');
     end
     else
-      Log('TMigraDados - CopiarDados', 'A tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' foi preservada por estar na lista de exceção.');
+      Log('TMigraDados - CopiarDados', 'A tabela ' + FNomeTabela + ' foi preservada por estar na lista de exceção.');
 
     vPularTabela := False;
 
@@ -681,7 +689,7 @@ begin
     raise EAbort.Create('Processo cancelado pelo usuário.');
 
   Log('TMigraDados - ProgressoBatch',
-    'Tabela: ' + FrmPrincipal.FNomeTabelaCopiando +
+    'Tabela: ' + FNomeTabela +
     '. Total Inserido: ' + FDM.BatMov.WriteCount.ToString);
   Synchronize(ProgressoBatchSync);
 end;
