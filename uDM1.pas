@@ -202,9 +202,9 @@ begin
       FinalizaConstraint;
       FQ_AddChavesEstrangeiras_Destino.Close;
 
-      DM1.BatMov.LogFileAction := laNone;
-      DM1.BatMov.Reader := DM1.BatMovReader;
-      DM1.BatMov.Writer := DM1.BatMovWriter;
+      Self.BatMov.LogFileAction := laNone;
+      Self.BatMov.Reader := Self.BatMovReader;
+      Self.BatMov.Writer := Self.BatMovWriter;
       FrmPrincipal.SalvaScripts;
       FrmPrincipal.Log('TDM1 - AbreTabelas', 'Tabelas abertas.');
     except
