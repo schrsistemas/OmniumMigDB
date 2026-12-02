@@ -574,6 +574,11 @@ begin
       if not VarIsNull(FMappingData) then
         FDM.CDS_Mappings.Data := FMappingData;
 
+      // As conexões do DataModule dedicado não herdam o estado Connected
+      // do DataModule visual; precisam ser abertas explicitamente na worker.
+      FDM.FDCon_Origem.Open;
+      FDM.FDCon_Destino.Open;
+
       FDM.BatMov.Options := FDM.BatMov.Options - [poUseTransactions];
       FDM.BatMov.OnProgress := ProgressoBatch;
 
@@ -610,30 +615,41 @@ begin
     end;
   finally
     try
-      // Restaura somente FKs ausentes: cobre falha parcial no DROP/ADD e cancelamento.
-      try
-        RestaurarChavesEstrangeiras;
-      except
-        on E: Exception do
-        begin
-          vSucesso := False;
-          if vErro <> '' then
-            vErro := vErro + ' | ';
-          vErro := vErro + 'Falha ao restaurar chaves estrangeiras: ' + E.Message;
+      if Assigned(FDM) and FDM.FDCon_Destino.Connected then
+      begin
+        // Restaura somente FKs ausentes: cobre falha parcial no DROP/ADD e cancelamento.
+        try
+          RestaurarChavesEstrangeiras;
+        except
+          on E: Exception do
+          begin
+            vSucesso := False;
+            if vErro <> '' then
+              vErro := vErro + ' | ';
+            vErro := vErro + 'Falha ao restaurar chaves estrangeiras: ' + E.Message;
+          end;
         end;
-      end;
 
-      // Restaura triggers mesmo quando uma etapa falha ou o usuário cancela.
-      try
-        RestaurarTriggers;
-      except
-        on E: Exception do
-        begin
-          vSucesso := False;
-          if vErro <> '' then
-            vErro := vErro + ' | ';
-          vErro := vErro + 'Falha ao restaurar triggers: ' + E.Message;
+        // Restaura triggers mesmo quando uma etapa falha ou o usuário cancela.
+        try
+          RestaurarTriggers;
+        except
+          on E: Exception do
+          begin
+            vSucesso := False;
+            if vErro <> '' then
+              vErro := vErro + ' | ';
+            vErro := vErro + 'Falha ao restaurar triggers: ' + E.Message;
+          end;
         end;
+      end
+      else if FTriggersDesativadas then
+      begin
+        vSucesso := False;
+        if vErro <> '' then
+          vErro := vErro + ' | ';
+        vErro := vErro +
+          'Não foi possível restaurar triggers: conexão de destino indisponível.';
       end;
     finally
       FreeAndNil(FDM);
