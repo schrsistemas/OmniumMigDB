@@ -76,6 +76,7 @@ procedure TMigraDados.RestaurarChavesEstrangeiras;
 var
   I, P: Integer;
   SQL, NomeTabela, NomeConstraint: string;
+  ErrosRestauracao: TStringList;
 
   function IdentificadorSQL(const Valor: string): string;
   begin
@@ -208,10 +209,12 @@ begin
   if FrmPrincipal.ScriptAddChaveEstrangeira.Count = 0 then
     Exit;
 
-  FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
-    'Verificando e restaurando as chaves estrangeiras ausentes...');
+  ErrosRestauracao := TStringList.Create;
+  try
+    FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+      'Verificando e restaurando as chaves estrangeiras ausentes...');
 
-  for I := 0 to FrmPrincipal.ScriptAddChaveEstrangeira.Count - 1 do
+    for I := 0 to FrmPrincipal.ScriptAddChaveEstrangeira.Count - 1 do
   begin
     SQL := FrmPrincipal.ScriptAddChaveEstrangeira[I];
     P := Pos('ALTER TABLE ', SQL);
@@ -254,18 +257,29 @@ begin
             on EDiagnostico: Exception do
               SQL := 'Falha no diagnóstico de integridade: ' + EDiagnostico.Message;
           end;
-          raise Exception.Create('Falha ao recriar FK ' + NomeTabela + '.' +
+          ErrosRestauracao.Add('FK ' + NomeTabela + '.' +
             NomeConstraint + ': ' + E.Message + ' ' + SQL);
+          FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+            'ERRO: FK ' + NomeTabela + '.' + NomeConstraint + ': ' +
+            E.Message + ' ' + SQL);
         end;
       end;
     end
     else
       DM1.FQ_Execute_Destino.Close;
-  end;
+    end;
 
-  DM1.FQ_Execute_Destino.Close;
-  FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
-    'Verificação e restauração das chaves estrangeiras concluídas.');
+    DM1.FQ_Execute_Destino.Close;
+    if ErrosRestauracao.Count > 0 then
+      raise Exception.Create('Não foi possível restaurar ' +
+        ErrosRestauracao.Count.ToString + ' chave(s) estrangeira(s): ' +
+        ErrosRestauracao.Text);
+
+    FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+      'Verificação e restauração das chaves estrangeiras concluídas.');
+  finally
+    ErrosRestauracao.Free;
+  end;
 end;
 
 procedure TMigraDados.RestaurarTriggers;
