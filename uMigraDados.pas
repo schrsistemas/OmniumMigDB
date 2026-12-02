@@ -569,6 +569,11 @@ begin
       // Cada thread possui seu próprio DataModule e, portanto, suas próprias
       // conexões, queries, scripts e componentes Batch Move.
       FDM := TDM1.Create(nil);
+
+      // O DataModule da worker não deve manipular o cursor VCL a partir
+      // da thread secundária. O progresso visual é atualizado via Synchronize.
+      FDM.FDGUIxWaitCursor1.ScreenCursor := gcrNone;
+
       FDM.FDCon_Origem.Params.Assign(FParamsOrigem);
       FDM.FDCon_Destino.Params.Assign(FParamsDestino);
       if not VarIsNull(FMappingData) then
