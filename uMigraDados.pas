@@ -22,6 +22,7 @@ type
     procedure ExcluirChavesEstrangeiras;
     procedure AddChavesEstrangeiras;
     procedure SetarGenerators;
+    function PodeSincronizarGenerators: Boolean;
     procedure SetaValorGaugeItemChaveEstrangeira;
     procedure SetaValorGaugeItemTriggers;
     procedure SetaValorGaugeItemGenerators;
@@ -579,6 +580,36 @@ begin
   Synchronize(FrmPrincipal.SalvaLog);
 end;
 
+function TMigraDados.PodeSincronizarGenerators: Boolean;
+begin
+  Result := True;
+
+  if DM1.CDS_Mappings.RecordCount = 0 then
+    Exit;
+
+  DM1.CDS_Mappings.First;
+  while not DM1.CDS_Mappings.Eof do
+  begin
+    // Uma linha sem campo de origem representa tabela preservada.
+    if DM1.CDS_MappingsNM_CMP_ORG.AsString.Trim = '' then
+    begin
+      Result := False;
+      Exit;
+    end;
+
+    // Um mapeamento diferente pode alterar o campo alimentado pelo generator.
+    if not SameText(
+      DM1.CDS_MappingsNM_CMP_ORG.AsString.Trim,
+      DM1.CDS_MappingsNM_CMP_DST.AsString.Trim) then
+    begin
+      Result := False;
+      Exit;
+    end;
+
+    DM1.CDS_Mappings.Next;
+  end;
+end;
+
 procedure TMigraDados.SetarGenerators;
 var
   vScript: TStringList;
@@ -590,6 +621,20 @@ var
   end;
 
 begin
+  // Não reposiciona generators quando há tabelas preservadas ou campos renomeados.
+  // O projeto não mantém metadados que relacionem generator, tabela e campo.
+  if not PodeSincronizarGenerators then
+  begin
+    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+      'Sincronização automática ignorada: há exceções de tabelas ou mapeamentos de campos. ' +
+      'Os generators do destino devem ser validados manualmente.');
+    Synchronize(FrmPrincipal.GaugeTotal_Progresso);
+    Synchronize(SetaValorGaugeItemGenerators);
+    Synchronize(FrmPrincipal.GaugeItem_Progresso);
+    Synchronize(FrmPrincipal.SalvaLog);
+    Exit;
+  end;
+
   vScript := TStringList.Create;
   try
     FrmPrincipal.Log('TMigraDados - SetarGenerators',
