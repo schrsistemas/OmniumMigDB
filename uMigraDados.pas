@@ -84,31 +84,33 @@ begin
     FrmPrincipal.Log('TMigraDados - CopiarDados', 'Tabela ' + FrmPrincipal.FNomeTabelaCopiando + ', ' + IntToStr(vTotReg) + ' registros.');
     Synchronize(FrmPrincipal.GaugeTotal_Progresso);
 
-    if vTotReg > 0 then
+    vTotRegTab := vTotReg + 1;
+    Synchronize(SetaValorGaugeItemTotRegTab);
+
+    DM1.BatMovReader.TableName := FrmPrincipal.FNomeTabelaCopiando;
+    DM1.BatMovWriter.TableName := FrmPrincipal.FNomeTabelaCopiando;
+    vPularTabela := False;
+    AddMappings;
+
+    if not vPularTabela then
     begin
-      vTotRegTab := vTotReg + 1;
-      Synchronize(SetaValorGaugeItemTotRegTab);
+      FrmPrincipal.Log('TMigraDados - CopiarDados', 'Deletando dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' do banco de destino.');
+      DM1.FQ_Execute_Destino.Close;
+      DM1.FQ_Execute_Destino.SQL.Text := 'DELETE FROM ' + FrmPrincipal.FNomeTabelaCopiando + ';';
+      DM1.FQ_Execute_Destino.ExecSQL;
 
-      DM1.BatMovReader.TableName := FrmPrincipal.FNomeTabelaCopiando;
-      DM1.BatMovWriter.TableName := FrmPrincipal.FNomeTabelaCopiando;
-      vPularTabela := False;
-      AddMappings;
-
-      if not vPularTabela then
-      begin
-        FrmPrincipal.Log('TMigraDados - CopiarDados', 'Deletando dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' do banco de destino.');
-        DM1.FQ_Execute_Destino.Close;
-        DM1.FQ_Execute_Destino.SQL.Text := 'DELETE FROM ' + FrmPrincipal.FNomeTabelaCopiando + ';';
-        DM1.FQ_Execute_Destino.ExecSQL;
-
-        FrmPrincipal.Log('TMigraDados - CopiarDados', 'Copiando dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' do banco de origem para o destino...');
-        DM1.BatMov.Execute;
-        FrmPrincipal.Log('TMigraDados - CopiarDados', 'Dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' copiados com sucesso.');
-      end
+      if vTotReg > 0 then
+        FrmPrincipal.Log('TMigraDados - CopiarDados', 'Copiando ' + IntToStr(vTotReg) + ' registros da tabela ' + FrmPrincipal.FNomeTabelaCopiando + '...')
       else
-        FrmPrincipal.Log('TMigraDados - CopiarDados', 'Os dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' n„o fora copiados devido estarem na lista de exceÁ„o.');
-      vPularTabela := False;
-    end;
+        FrmPrincipal.Log('TMigraDados - Origem vazia', 'A tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' est√° vazia na origem; destino limpo.');
+
+      DM1.BatMov.Execute;
+      FrmPrincipal.Log('TMigraDados - CopiarDados', 'Tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' processada com sucesso.');
+    end
+    else
+      FrmPrincipal.Log('TMigraDados - CopiarDados', 'A tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' foi preservada por estar na lista de exce√ß√£o.');
+
+    vPularTabela := False;
 
     Synchronize(FrmPrincipal.SalvaLog);
     Synchronize(FrmPrincipal.ProcessarMensagens);
@@ -119,40 +121,44 @@ end;
 procedure TMigraDados.AddMappings;
 var
   I: Integer;
+  NomeTabela: String;
+  NomeCampoOrigem, NomeCampoDestino: String;
 begin
+  DM1.BatMov.Mappings.Clear;
+  vPularTabela := False;
+
   if DM1.CDS_Mappings.RecordCount = 0 then
     Exit;
 
-  DM1.BatMov.Mappings.Clear;
-  if DM1.CDS_Mappings.Locate('NM_TAB', DM1.BatMovReader.TableName.Trim, []) then
+  NomeTabela := UpperCase(DM1.BatMovReader.TableName.Trim);
+  DM1.CDS_Mappings.First;
+  while not DM1.CDS_Mappings.Eof do
   begin
-    I := 0;
-    DM1.CDS_Mappings.First;
-    while not DM1.CDS_Mappings.Eof do
+    if UpperCase(DM1.CDS_MappingsNM_TAB.AsString.Trim) = NomeTabela then
     begin
-      if UpperCase(DM1.CDS_MappingsNM_TAB.AsString.Trim) = UpperCase(DM1.BatMovReader.TableName.Trim) then
+      NomeCampoOrigem := DM1.CDS_MappingsNM_CMP_ORG.AsString.Trim;
+      NomeCampoDestino := DM1.CDS_MappingsNM_CMP_DST.AsString.Trim;
+
+      if NomeCampoOrigem = '' then
       begin
-        if DM1.CDS_MappingsNM_CMP_ORG.AsString.Trim = '' then
-        begin
-          vPularTabela := True;
-          FrmPrincipal.Log('TMigraDados - AddMappings', 'Mappin[' + IntToStr(I) + ']. Tabela: ' + FrmPrincipal.FNomeTabelaCopiando + ' na lista de exceÁ„o.');
-        end
-        else
-        begin
-          DM1.BatMov.Mappings.Add;
-          DM1.BatMov.Mappings.Items[I].SourceFieldName := DM1.CDS_MappingsNM_CMP_ORG.AsString;
-          DM1.BatMov.Mappings.Items[I].DestinationFieldName := IfThen(DM1.CDS_MappingsNM_CMP_DST.AsString.Trim = '', DM1.CDS_MappingsNM_CMP_ORG.AsString, DM1.CDS_MappingsNM_CMP_DST.AsString);
+        vPularTabela := True;
+        FrmPrincipal.Log('TMigraDados - AddMappings', 'Tabela ' + NomeTabela + ' marcada para exce√ß√£o; nenhum dado ser√° alterado no destino.');
+      end
+      else
+      begin
+        I := DM1.BatMov.Mappings.Count;
+        DM1.BatMov.Mappings.Add;
+        DM1.BatMov.Mappings.Items[I].SourceFieldName := NomeCampoOrigem;
+        if NomeCampoDestino = '' then
+          NomeCampoDestino := NomeCampoOrigem;
+        DM1.BatMov.Mappings.Items[I].DestinationFieldName := NomeCampoDestino;
 
-          FrmPrincipal.Log('TMigraDados - AddMappings', 'Adicionando Mappings[' + IntToStr(I) + ']. Tabela: ' + FrmPrincipal.FNomeTabelaCopiando + '. Campo Origem: ' + DM1.BatMov.Mappings.Items[I].SourceFieldName + ' > Campo Destino: ' +
-            DM1.BatMov.Mappings.Items[I].DestinationFieldName);
-        end;
-        I := I + 1;
+        FrmPrincipal.Log('TMigraDados - AddMappings', 'Tabela: ' + NomeTabela + '. Campo origem: ' + NomeCampoOrigem + ' > Campo destino: ' + NomeCampoDestino);
       end;
-
-      DM1.CDS_Mappings.Next;
     end;
-  end;
 
+    DM1.CDS_Mappings.Next;
+  end;
 end;
 
 constructor TMigraDados.Create;
@@ -186,7 +192,7 @@ begin
   FrmPrincipal.Log('TMigraDados - ExcluirChavesEstrangeiras', 'Excluindo Chaves Estrangeiras...');
   DM1.FQ_Script_Destino.SQLScripts.Clear;
   DM1.FQ_Script_Destino.ExecuteScript(FrmPrincipal.ScriptDropChaveEstrangeira);
-  FrmPrincipal.Log('TMigraDados - ExcluirChavesEstrangeiras', 'Chaves Estrangeiras excluÌdas.');
+  FrmPrincipal.Log('TMigraDados - ExcluirChavesEstrangeiras', 'Chaves Estrangeiras exclu√≠das.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
   Synchronize(FrmPrincipal.SalvaLog);
@@ -318,7 +324,7 @@ end;
 
 procedure TMigraDados.SetaValorGaugeItemTotRegTab;
 begin
-  FrmPrincipal.SetaValorGaugeItem(vTotRegTab); // O mais 1, È em relaÁ„o a exclus„o dos registros da tabela destino.
+  FrmPrincipal.SetaValorGaugeItem(vTotRegTab); // O mais 1, √© em rela√ß√£o a exclus√£o dos registros da tabela destino.
 end;
 
 end.
