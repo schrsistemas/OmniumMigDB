@@ -165,7 +165,7 @@ constructor TMigraDados.Create;
 begin
   inherited Create(True);
 
-  FreeOnTerminate := True;
+  FreeOnTerminate := False;
   vSucesso := False;
   DM1.BatMov.OnProgress := ProgressoBatch;
 end;
@@ -204,27 +204,41 @@ begin
   try
     try
       Synchronize(GetData);
+
+      if Terminated then
+        raise EAbort.Create('Processo cancelado pelo usuário.');
+
       DesativarTriggers;
+      if Terminated then
+        raise EAbort.Create('Processo cancelado pelo usuário.');
+
       ExcluirChavesEstrangeiras;
+      if Terminated then
+        raise EAbort.Create('Processo cancelado pelo usuário.');
+
       CopiarDados;
+      if Terminated then
+        raise EAbort.Create('Processo cancelado pelo usuário.');
+
       AtivarTriggers;
       AddChavesEstrangeiras;
       SetarGenerators;
       RecalculaIndices;
       vSucesso := True;
-      Synchronize(FinalizaThread);
     except
       on E: Exception do
       begin
-        if not Terminated then
-        begin
+        if Terminated then
+          vErro := 'Processo cancelado pelo usuário.'
+        else
           vErro := E.Message.Trim;
-          Synchronize(FinalizaThread);
-        end;
       end;
     end;
   finally
     CoUnInitialize;
+
+    // Finaliza uma única vez, inclusive em cancelamentos e exceções.
+    Synchronize(FinalizaThread);
   end;
 end;
 
@@ -232,10 +246,11 @@ procedure TMigraDados.FinalizaThread;
 begin
   FrmPrincipal.TempoFim := Now;
   if not vSucesso then
-    FrmPrincipal.Erro := vErro;
+    FrmPrincipal.Erro := vErro
+  else
+    FrmPrincipal.Erro := '';
 
   FrmPrincipal.FinalizaProcesso;
-  FrmPrincipal.StopThread;
 end;
 
 procedure TMigraDados.GetData;
