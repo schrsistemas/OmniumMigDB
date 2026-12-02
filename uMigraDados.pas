@@ -459,32 +459,61 @@ end;
 procedure TMigraDados.SetarGenerators;
 var
   vScript: TStringList;
-begin
-  FrmPrincipal.Log('TMigraDados - SetarGenerators', 'Gerando script dos generators...');
-  vScript := TStringList.Create;
-  Synchronize(FrmPrincipal.GaugeTotal_Progresso);
-  Synchronize(SetaValorGaugeItemGenerators);
+  NomeGenerator, ValorGenerator: string;
 
-  DM1.FQ_Generators_Origem.First;
-  while not DM1.FQ_Generators_Origem.Eof do
+  function IdentificadorSQL(const Valor: string): string;
   begin
-    DM1.FQ_Execute_Origem.Close;
-    DM1.FQ_Execute_Origem.SQL.Text := 'SELECT GEN_ID(' + DM1.FQ_Generators_OrigemNM_GEN.AsString.Trim + ', 0) NR_VLR_GEN FROM RDB$DATABASE';
-    DM1.FQ_Execute_Origem.Open;
-
-    vScript.Add('ALTER SEQUENCE ' + DM1.FQ_Generators_OrigemNM_GEN.AsString.Trim + ' RESTART WITH ' + DM1.FQ_Execute_Origem.FieldByName('NR_VLR_GEN').AsString + ';');
-    DM1.FQ_Generators_Origem.Next;
-    Synchronize(FrmPrincipal.GaugeItem_Progresso);
+    Result := '"' + StringReplace(Valor.Trim, '"', '""', [rfReplaceAll]) + '"';
   end;
-  DM1.FQ_Execute_Origem.Close;
 
-  FrmPrincipal.Log('TMigraDados - SetarGenerators', 'Executando script dos generators...');
-  DM1.FQ_Script_Destino.SQLScripts.Clear;
-  DM1.FQ_Script_Destino.ExecuteScript(vScript);
-  FrmPrincipal.Log('TMigraDados - SetarGenerators', 'Generators setados.');
+begin
+  vScript := TStringList.Create;
+  try
+    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+      'Lendo valores dos generators na origem...');
+    Synchronize(FrmPrincipal.GaugeTotal_Progresso);
+    Synchronize(SetaValorGaugeItemGenerators);
 
-  Synchronize(FrmPrincipal.GaugeItem_Progresso);
-  Synchronize(FrmPrincipal.SalvaLog);
+    DM1.FQ_Generators_Origem.First;
+    while not DM1.FQ_Generators_Origem.Eof do
+    begin
+      if Terminated then
+        raise EAbort.Create('Processo cancelado pelo usuário.');
+
+      NomeGenerator := DM1.FQ_Generators_OrigemNM_GEN.AsString.Trim;
+      DM1.FQ_Execute_Origem.Close;
+      DM1.FQ_Execute_Origem.SQL.Text :=
+        'SELECT GEN_ID(' + IdentificadorSQL(NomeGenerator) +
+        ', 0) AS NR_VLR_GEN FROM RDB$DATABASE';
+      DM1.FQ_Execute_Origem.Open;
+      ValorGenerator := DM1.FQ_Execute_Origem.FieldByName('NR_VLR_GEN').AsString;
+      DM1.FQ_Execute_Origem.Close;
+
+      // SET GENERATOR é compatível com Firebird 2.5 e continua aceito
+      // nas versões atuais; ALTER SEQUENCE RESTART não atende ao FB 2.5.
+      vScript.Add('SET GENERATOR ' + IdentificadorSQL(NomeGenerator) +
+        ' TO ' + ValorGenerator + ';');
+
+      DM1.FQ_Generators_Origem.Next;
+      Synchronize(FrmPrincipal.GaugeItem_Progresso);
+    end;
+
+    if Terminated then
+      raise EAbort.Create('Processo cancelado pelo usuário.');
+
+    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+      'Aplicando valores dos generators no destino...');
+    DM1.FQ_Script_Destino.SQLScripts.Clear;
+    if vScript.Count > 0 then
+      DM1.FQ_Script_Destino.ExecuteScript(vScript);
+    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+      'Generators atualizados.');
+    Synchronize(FrmPrincipal.GaugeItem_Progresso);
+    Synchronize(FrmPrincipal.SalvaLog);
+  finally
+    DM1.FQ_Execute_Origem.Close;
+    vScript.Free;
+  end;
 end;
 
 procedure TMigraDados.SetaValorGaugeItemChaveEstrangeira;
