@@ -88,10 +88,11 @@ var
       ' FOREIGN KEY (' + ListaIdentificadores(CamposFK) + ')' +
       ' REFERENCES ' + IdentificadorSQL(NomeTabelaRef) +
       ' (' + ListaIdentificadores(CamposRef) + ')';
-    if (RegraUpdate <> '') and (not SameText(RegraUpdate, 'NO ACTION')) then
-      SQL := SQL + ' ON UPDATE ' + RegraUpdate;
+    // A gramática do Firebird 2.5 exige ON DELETE antes de ON UPDATE.
     if (RegraDelete <> '') and (not SameText(RegraDelete, 'NO ACTION')) then
       SQL := SQL + ' ON DELETE ' + RegraDelete;
+    if (RegraUpdate <> '') and (not SameText(RegraUpdate, 'NO ACTION')) then
+      SQL := SQL + ' ON UPDATE ' + RegraUpdate;
     FrmPrincipal.ScriptAddChaveEstrangeira.Add(SQL + ';');
   end;
 
