@@ -31,6 +31,7 @@ type
     procedure ConectaBancoDados;
     procedure DesabilitaControles(DesabBotaoConectar: Boolean = False);
     procedure HabilitaControles;
+    procedure ThreadTerminated(Sender: TObject);
   public
     Thread: TThread;
     Mensagem, Erro, FCaminhoArquivo, FNomeTabelaCopiando: String;
@@ -115,32 +116,32 @@ begin
   GauMigItem.Progress := 0;
   GauMigTotal.Progress := 0;
   Lb_Descricao.Caption := 'Migrando dados...';
+  Erro := '';
+  TempoInicio := Now;
 
   Thread := TMigraDados.Create();
+  Thread.OnTerminate := ThreadTerminated;
   Thread.Start;
 end;
 
 procedure TFrmPrincipal.BtnPararClick(Sender: TObject);
 begin
-  if Application.MessageBox('Tem certeza que deseja parar o processo?', 'ConfirmaÁ„o', MB_ICONQUESTION + MB_YESNO) = ID_NO then
+  if Application.MessageBox('Tem certeza que deseja parar o processo?', 'Confirma√ß√£o', MB_ICONQUESTION + MB_YESNO) = ID_NO then
     Exit;
 
+  if not Assigned(Thread) then
+    Exit;
+
+  // Solicita o cancelamento. A thread √© respons√°vel por concluir a opera√ß√£o
+  // e finalizar a interface uma √∫nica vez, ap√≥s seu encerramento efetivo.
+  Lb_Descricao.Caption := 'Solicitando cancelamento; aguardando a thread...';
+  BtnParar.Enabled := False;
+  StopThread;
   try
-    TempoFim := Now;
-    Erro := 'Processo finalizado pelo usu·rio.';
-    StopThread;
-    Sleep(100);
-    try
-      DM1.BatMov.AbortJob;
-      DM1.BatMov.Writer := nil;
-    except
-    end;
-    FinalizaProcesso;
-  finally
-    Lb_Descricao.Caption := Erro;
-    GauMigItem.Progress := 0;
-    GauMigTotal.Progress := 0;
-    HabilitaControles;
+    DM1.BatMov.AbortJob;
+  except
+    // AbortJob pode falhar quando o BatchMove n√£o est√° em execu√ß√£o.
+    // A thread tamb√©m verifica Terminated entre as etapas.
   end;
 end;
 
@@ -218,7 +219,7 @@ begin
       DM1.FDCon_Origem.Params.LoadFromFile(FCaminhoArquivo + '\DBConfig_Origem.ini')
     else
     begin
-      Application.MessageBox('N„o foi possÌvel carregar o arquivo de configuraÁ„o do banco de dados origem. Informe as configuraÁıes de conex„o para prosseguir.', 'InformaÁ„o', MB_ICONWARNING + MB_OK);
+      Application.MessageBox('N√£o foi poss√≠vel carregar o arquivo de configura√ß√£o do banco de dados origem. Informe as configura√ß√µes de conex√£o para prosseguir.', 'Informa√ß√£o', MB_ICONWARNING + MB_OK);
       DM1.FDCon_Origem.Close;
       if TfrmFDGUIxFormsConnEdit.Execute(DM1.FDCon_Origem, '') then
       begin
@@ -237,7 +238,7 @@ begin
     on E: Exception do
     begin
       vConectado := False;
-      Application.MessageBox(PChar('Erro ao carregar configuraÁıes da Conex„o de Origem: ' + E.Message), 'Erro', MB_ICONERROR + MB_OK);
+      Application.MessageBox(PChar('Erro ao carregar configura√ß√µes da Conex√£o de Origem: ' + E.Message), 'Erro', MB_ICONERROR + MB_OK);
     end;
   end;
 
@@ -246,7 +247,7 @@ begin
       DM1.FDCon_Destino.Params.LoadFromFile(FCaminhoArquivo + '\DBConfig_Destino.ini')
     else
     begin
-      Application.MessageBox('N„o foi possÌvel carregar o arquivo de configuraÁ„o do banco de dados destino. Informe as configuraÁıes de conex„o para prosseguir.', 'InformaÁ„o', MB_ICONWARNING + MB_OK);
+      Application.MessageBox('N√£o foi poss√≠vel carregar o arquivo de configura√ß√£o do banco de dados destino. Informe as configura√ß√µes de conex√£o para prosseguir.', 'Informa√ß√£o', MB_ICONWARNING + MB_OK);
       DM1.FDCon_Destino.Close;
       if TfrmFDGUIxFormsConnEdit.Execute(DM1.FDCon_Destino, '') then
       begin
@@ -265,14 +266,14 @@ begin
     on E: Exception do
     begin
       vConectado := False;
-      Application.MessageBox(PChar('Erro ao carregar configuraÁıes da Conex„o de Destino: ' + E.Message), 'Erro', MB_ICONERROR + MB_OK);
+      Application.MessageBox(PChar('Erro ao carregar configura√ß√µes da Conex√£o de Destino: ' + E.Message), 'Erro', MB_ICONERROR + MB_OK);
     end;
   end;
 
   if vConectado then
   begin
     HabilitaControles;
-    Application.MessageBox('Bancos de dados conectados com sucesso.', 'InformaÁ„o', MB_ICONINFORMATION + MB_OK);
+    Application.MessageBox('Bancos de dados conectados com sucesso.', 'Informa√ß√£o', MB_ICONINFORMATION + MB_OK);
   end;
 end;
 
@@ -296,15 +297,15 @@ begin
 
   if Erro.Trim <> '' then
   begin
-    Log('FinalizaProcesso - Erro', 'Erro durante a migraÁ„o: ' + Erro.Trim + '. ' + vTempo);
+    Log('FinalizaProcesso - Erro', 'Erro durante a migra√ß√£o: ' + Erro.Trim + '. ' + vTempo);
     SalvaLog;
-    Application.MessageBox(PChar('Erro durante a migraÁ„o: ' + Erro.Trim + '. ' + vTempo), 'Erro', MB_ICONERROR + MB_OK);
+    Application.MessageBox(PChar('Erro durante a migra√ß√£o: ' + Erro.Trim + '. ' + vTempo), 'Erro', MB_ICONERROR + MB_OK);
   end
   else
   begin
     Log('FinalizaProcesso - Mensagem', 'Registros migrados com sucesso. ' + vTempo);
     SalvaLog;
-    Application.MessageBox(PChar('Registros migrados com sucesso. ' + vTempo), 'InformaÁ„o', MB_ICONINFORMATION + MB_OK);
+    Application.MessageBox(PChar('Registros migrados com sucesso. ' + vTempo), 'Informa√ß√£o', MB_ICONINFORMATION + MB_OK);
   end;
 
   HabilitaControles;
@@ -339,7 +340,7 @@ end;
 
 procedure TFrmPrincipal.Log(Modulo, Mensagem: String; AlteraLabDesc: Boolean = True);
 begin
-  vLog.Add(FormatDateTime('dd/MM/yyyy hh:mm:ss', Now) + ' - > MÛdulo: ' + Modulo + ' - > ' + Mensagem);
+  vLog.Add(FormatDateTime('dd/MM/yyyy hh:mm:ss', Now) + ' - > M√≥dulo: ' + Modulo + ' - > ' + Mensagem);
 
   if AlteraLabDesc then
     Lb_Descricao.Caption := Mensagem;
@@ -395,14 +396,24 @@ procedure TFrmPrincipal.SetaValorGaugeTotal;
 begin
   GauMigTotal.MinValue := 0;
   GauMigTotal.MaxValue := QuantTatelas + 6;
-  // O + 6 se refere as triggers e chaves estrangeiras que ser„o inseridas e excluÌdas em um script sÛ, alÈm dos generators e recalculo dos indices
+  // O + 6 se refere as triggers e chaves estrangeiras que ser√£o inseridas e exclu√≠das em um script s√≥, al√©m dos generators e recalculo dos indices
 end;
 
 procedure TFrmPrincipal.StopThread;
 begin
+  // N√£o zerar a refer√™ncia enquanto Execute ainda est√° ativo.
+  // A libera√ß√£o ocorre em ThreadTerminated, ap√≥s o t√©rmino efetivo.
   if Assigned(Thread) then
     Thread.Terminate;
-  Thread := nil;
+end;
+
+procedure TFrmPrincipal.ThreadTerminated(Sender: TObject);
+begin
+  if Sender = Thread then
+    Thread := nil;
+
+  // FreeOnTerminate √© False; libera somente ap√≥s Execute.
+  Sender.Free;
 end;
 
 end.
