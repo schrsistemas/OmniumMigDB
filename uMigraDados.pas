@@ -16,6 +16,10 @@ type
     FParamsOrigem: TStringList;
     FParamsDestino: TStringList;
     FMappingData: OleVariant;
+    FLogOrigem: string;
+    FLogMensagem: string;
+    procedure Log(const AOrigem, AMensagem: string);
+    procedure LogSync;
     procedure FinalizaThread;
     procedure GetData;
     procedure DesativarTriggers;
@@ -46,6 +50,18 @@ implementation
 
 { TMigraDados }
 
+procedure TMigraDados.Log(const AOrigem, AMensagem: string);
+begin
+  FLogOrigem := AOrigem;
+  FLogMensagem := AMensagem;
+  Synchronize(LogSync);
+end;
+
+procedure TMigraDados.LogSync;
+begin
+  FrmPrincipal.Log(FLogOrigem, FLogMensagem);
+end;
+
 uses uFrmPrincipal;
 
 procedure TMigraDados.AddChavesEstrangeiras;
@@ -53,10 +69,10 @@ begin
   Synchronize(FrmPrincipal.GaugeTotal_Progresso);
   Synchronize(SetaValorGaugeItemChaveEstrangeira);
 
-  FrmPrincipal.Log('TMigraDados - AddChavesEstrangeiras', 'Adicionando Chaves Estrangeiras...');
+  Log('TMigraDados - AddChavesEstrangeiras', 'Adicionando Chaves Estrangeiras...');
   FDM.FQ_Script_Destino.SQLScripts.Clear;
   FDM.FQ_Script_Destino.ExecuteScript(FrmPrincipal.ScriptAddChaveEstrangeira);
-  FrmPrincipal.Log('TMigraDados - AddChavesEstrangeiras', 'Chaves Estrangeiras adicionadas.');
+  Log('TMigraDados - AddChavesEstrangeiras', 'Chaves Estrangeiras adicionadas.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
   Synchronize(FrmPrincipal.SalvaLog);
@@ -67,10 +83,10 @@ begin
   Synchronize(FrmPrincipal.GaugeTotal_Progresso);
   Synchronize(SetaValorGaugeItemTriggers);
 
-  FrmPrincipal.Log('TMigraDados - AtivarTriggers',
+  Log('TMigraDados - AtivarTriggers',
     'Restaurando o estado original das triggers...');
   RestaurarTriggers;
-  FrmPrincipal.Log('TMigraDados - AtivarTriggers',
+  Log('TMigraDados - AtivarTriggers',
     'Estado original das triggers restaurado.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
@@ -216,7 +232,7 @@ begin
 
   ErrosRestauracao := TStringList.Create;
   try
-    FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+    Log('TMigraDados - RestaurarChavesEstrangeiras',
       'Verificando e restaurando as chaves estrangeiras ausentes...');
 
     for I := 0 to FrmPrincipal.ScriptAddChaveEstrangeira.Count - 1 do
@@ -251,7 +267,7 @@ begin
       FDM.FQ_Execute_Destino.SQL.Text := SQL;
       try
         FDM.FQ_Execute_Destino.ExecSQL;
-        FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+        Log('TMigraDados - RestaurarChavesEstrangeiras',
           'Constraint restaurada: ' + NomeTabela + '.' + NomeConstraint);
       except
         on E: Exception do
@@ -264,7 +280,7 @@ begin
           end;
           ErrosRestauracao.Add('FK ' + NomeTabela + '.' +
             NomeConstraint + ': ' + E.Message + ' ' + SQL);
-          FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+          Log('TMigraDados - RestaurarChavesEstrangeiras',
             'ERRO: FK ' + NomeTabela + '.' + NomeConstraint + ': ' +
             E.Message + ' ' + SQL);
         end;
@@ -280,7 +296,7 @@ begin
         ErrosRestauracao.Count.ToString + ' chave(s) estrangeira(s): ' +
         ErrosRestauracao.Text);
 
-    FrmPrincipal.Log('TMigraDados - RestaurarChavesEstrangeiras',
+    Log('TMigraDados - RestaurarChavesEstrangeiras',
       'Verificação e restauração das chaves estrangeiras concluídas.');
   finally
     ErrosRestauracao.Free;
@@ -338,7 +354,7 @@ begin
     FDM.FQ_Execute_Origem.Open;
     vTotReg := FDM.FQ_Execute_Origem.FieldByName('NR_QTD_TOT_REG').AsInteger;
 
-    FrmPrincipal.Log('TMigraDados - CopiarDados', 'Tabela ' + FrmPrincipal.FNomeTabelaCopiando + ', ' + IntToStr(vTotReg) + ' registros.');
+    Log('TMigraDados - CopiarDados', 'Tabela ' + FrmPrincipal.FNomeTabelaCopiando + ', ' + IntToStr(vTotReg) + ' registros.');
     Synchronize(FrmPrincipal.GaugeTotal_Progresso);
 
     vTotRegTab := vTotReg + 1;
@@ -363,7 +379,7 @@ begin
 
       FDM.FDCon_Destino.StartTransaction;
       try
-        FrmPrincipal.Log('TMigraDados - CopiarDados',
+        Log('TMigraDados - CopiarDados',
           'Deletando dados da tabela ' + FrmPrincipal.FNomeTabelaCopiando +
           ' do banco de destino.');
 
@@ -374,11 +390,11 @@ begin
         FDM.FQ_Execute_Destino.ExecSQL;
 
         if vTotReg > 0 then
-          FrmPrincipal.Log('TMigraDados - CopiarDados',
+          Log('TMigraDados - CopiarDados',
             'Copiando ' + IntToStr(vTotReg) + ' registros da tabela ' +
             FrmPrincipal.FNomeTabelaCopiando + '...')
         else
-          FrmPrincipal.Log('TMigraDados - Origem vazia',
+          Log('TMigraDados - Origem vazia',
             'A tabela ' + FrmPrincipal.FNomeTabelaCopiando +
             ' está vazia na origem; destino limpo.');
 
@@ -397,7 +413,7 @@ begin
               FDM.FDCon_Destino.Rollback;
             except
               on ERollback: Exception do
-                FrmPrincipal.Log('TMigraDados - CopiarDados',
+                Log('TMigraDados - CopiarDados',
                   'ERRO ao reverter a tabela ' +
                   FrmPrincipal.FNomeTabelaCopiando + ': ' +
                   ERollback.Message);
@@ -407,12 +423,12 @@ begin
         end;
       end;
 
-      FrmPrincipal.Log('TMigraDados - CopiarDados',
+      Log('TMigraDados - CopiarDados',
         'Tabela ' + FrmPrincipal.FNomeTabelaCopiando +
         ' processada e confirmada com sucesso.');
     end
     else
-      FrmPrincipal.Log('TMigraDados - CopiarDados', 'A tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' foi preservada por estar na lista de exceção.');
+      Log('TMigraDados - CopiarDados', 'A tabela ' + FrmPrincipal.FNomeTabelaCopiando + ' foi preservada por estar na lista de exceção.');
 
     vPularTabela := False;
 
@@ -446,7 +462,7 @@ begin
       if NomeCampoOrigem = '' then
       begin
         vPularTabela := True;
-        FrmPrincipal.Log('TMigraDados - AddMappings', 'Tabela ' + NomeTabela + ' marcada para exceção; nenhum dado será alterado no destino.');
+        Log('TMigraDados - AddMappings', 'Tabela ' + NomeTabela + ' marcada para exceção; nenhum dado será alterado no destino.');
       end
       else
       begin
@@ -457,7 +473,7 @@ begin
           NomeCampoDestino := NomeCampoOrigem;
         FDM.BatMov.Mappings.Items[I].DestinationFieldName := NomeCampoDestino;
 
-        FrmPrincipal.Log('TMigraDados - AddMappings', 'Tabela: ' + NomeTabela + '. Campo origem: ' + NomeCampoOrigem + ' > Campo destino: ' + NomeCampoDestino);
+        Log('TMigraDados - AddMappings', 'Tabela: ' + NomeTabela + '. Campo origem: ' + NomeCampoOrigem + ' > Campo destino: ' + NomeCampoDestino);
       end;
     end;
 
@@ -510,13 +526,13 @@ begin
   end;
   FDM.FQ_Execute_Destino.Close;
 
-  FrmPrincipal.Log('TMigraDados - DesativarTriggers',
+  Log('TMigraDados - DesativarTriggers',
     'Triggers ativas originais identificadas: ' + FTriggersAtivas.Count.ToString);
 
   FDM.FQ_DesativarTrigger_Destino.Close;
   FDM.FQ_DesativarTrigger_Destino.ExecSQL;
   FTriggersDesativadas := True;
-  FrmPrincipal.Log('TMigraDados - DesativarTriggers', 'Triggers desativadas.');
+  Log('TMigraDados - DesativarTriggers', 'Triggers desativadas.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
   Synchronize(FrmPrincipal.SalvaLog);
@@ -527,10 +543,10 @@ begin
   Synchronize(FrmPrincipal.GaugeTotal_Progresso);
   Synchronize(SetaValorGaugeItemChaveEstrangeira);
 
-  FrmPrincipal.Log('TMigraDados - ExcluirChavesEstrangeiras', 'Excluindo Chaves Estrangeiras...');
+  Log('TMigraDados - ExcluirChavesEstrangeiras', 'Excluindo Chaves Estrangeiras...');
   FDM.FQ_Script_Destino.SQLScripts.Clear;
   FDM.FQ_Script_Destino.ExecuteScript(FrmPrincipal.ScriptDropChaveEstrangeira);
-  FrmPrincipal.Log('TMigraDados - ExcluirChavesEstrangeiras', 'Chaves Estrangeiras excluídas.');
+  Log('TMigraDados - ExcluirChavesEstrangeiras', 'Chaves Estrangeiras excluídas.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
   Synchronize(FrmPrincipal.SalvaLog);
@@ -650,7 +666,7 @@ begin
   if Terminated then
     raise EAbort.Create('Processo cancelado pelo usuário.');
 
-  FrmPrincipal.Log('TMigraDados - ProgressoBatch',
+  Log('TMigraDados - ProgressoBatch',
     'Tabela: ' + FrmPrincipal.FNomeTabelaCopiando +
     '. Total Inserido: ' + FDM.BatMov.WriteCount.ToString);
   Synchronize(ProgressoBatchSync);
@@ -666,10 +682,10 @@ begin
   Synchronize(FrmPrincipal.GaugeTotal_Progresso);
   Synchronize(SetaValorGaugeItemRecalcIndices);
 
-  FrmPrincipal.Log('TMigraDados - RecalculaIndices', 'Recalculando indices...');
+  Log('TMigraDados - RecalculaIndices', 'Recalculando indices...');
   FDM.FQ_Script_Destino.SQLScripts.Clear;
   FDM.FQ_Script_Destino.ExecuteScript(FrmPrincipal.ScriptRecalculoIndices);
-  FrmPrincipal.Log('TMigraDados - RecalculaIndices', 'Indices recalculados.');
+  Log('TMigraDados - RecalculaIndices', 'Indices recalculados.');
 
   Synchronize(FrmPrincipal.GaugeItem_Progresso);
   Synchronize(FrmPrincipal.SalvaLog);
@@ -721,7 +737,7 @@ begin
   // O projeto não mantém metadados que relacionem generator, tabela e campo.
   if not PodeSincronizarGenerators then
   begin
-    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+    Log('TMigraDados - SetarGenerators',
       'Sincronização automática ignorada: há exceções de tabelas ou mapeamentos de campos. ' +
       'Os generators do destino devem ser validados manualmente.');
     Synchronize(FrmPrincipal.GaugeTotal_Progresso);
@@ -733,7 +749,7 @@ begin
 
   vScript := TStringList.Create;
   try
-    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+    Log('TMigraDados - SetarGenerators',
       'Lendo valores dos generators na origem...');
     Synchronize(FrmPrincipal.GaugeTotal_Progresso);
     Synchronize(SetaValorGaugeItemGenerators);
@@ -765,12 +781,12 @@ begin
     if Terminated then
       raise EAbort.Create('Processo cancelado pelo usuário.');
 
-    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+    Log('TMigraDados - SetarGenerators',
       'Aplicando valores dos generators no destino...');
     FDM.FQ_Script_Destino.SQLScripts.Clear;
     if vScript.Count > 0 then
       FDM.FQ_Script_Destino.ExecuteScript(vScript);
-    FrmPrincipal.Log('TMigraDados - SetarGenerators',
+    Log('TMigraDados - SetarGenerators',
       'Generators atualizados.');
     Synchronize(FrmPrincipal.GaugeItem_Progresso);
     Synchronize(FrmPrincipal.SalvaLog);
