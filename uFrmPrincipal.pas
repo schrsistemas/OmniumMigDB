@@ -137,12 +137,8 @@ begin
   Lb_Descricao.Caption := 'Solicitando cancelamento; aguardando a thread...';
   BtnParar.Enabled := False;
   StopThread;
-  try
-    DM1.BatMov.AbortJob;
-  except
-    // AbortJob pode falhar quando o BatchMove não está em execução.
-    // A thread também verifica Terminated entre as etapas.
-  end;
+  // Não acessar o componente FireDAC simultaneamente pela UI e pela worker thread.
+  // O cancelamento é cooperativo e será observado entre as etapas do processamento.
 end;
 
 procedure TFrmPrincipal.SalvarArquivoMapping;
