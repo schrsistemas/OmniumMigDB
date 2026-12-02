@@ -60,7 +60,11 @@ Uma seção sem campos pode ser usada como exceção para ignorar uma tabela, co
 
 ## Atenção: operação destrutiva no destino
 
-A implementação atual executa `DELETE FROM <tabela>` no destino antes de copiar os registros da tabela de origem. Também remove temporariamente chaves estrangeiras e desativa triggers para realizar o processo.
+A implementação executa `DELETE FROM <tabela>` no destino antes de copiar os registros da origem. O `DELETE` e o `TFDBatchMove` são executados dentro de uma transação explícita por tabela. O gerenciamento transacional interno do Batch Move (`poUseTransactions`) é desabilitado para impedir commits intermediários dos lotes.
+
+Se a cópia de uma tabela falhar ou for cancelada durante o Batch Move, a transação daquela tabela é revertida. O destino mantém, para essa tabela, os dados que existiam antes do início da tentativa. Cada tabela concluída é confirmada individualmente.
+
+**Limite de atomicidade:** a migração inteira não é uma única transação. Se uma tabela posterior falhar, as tabelas anteriores que já foram confirmadas permanecem migradas. As alterações de estrutura (remoção/restauração de FKs, triggers, generators e índices) também não fazem parte de uma transação global única.
 
 Portanto:
 
@@ -68,9 +72,10 @@ Portanto:
 2. Teste primeiro em uma cópia isolada das bases.
 3. Confirme que o destino é realmente a base que pode ser sobrescrita.
 4. Valide contagens, integridade referencial, generators e índices após a execução.
-5. Não interrompa o processo sem avaliar o estado parcial do destino e executar o procedimento de recuperação adequado.
+5. Em caso de falha, identifique a última tabela confirmada e avalie também o estado das FKs e triggers.
+6. Não trate o rollback por tabela como substituto de backup ou como garantia de reversão integral da migração.
 
-O aplicativo não deve ser tratado como uma ferramenta de sincronização incremental ou de merge: o comportamento atual substitui os dados das tabelas processadas.
+O aplicativo não deve ser tratado como uma ferramenta de sincronização incremental ou de merge: o comportamento substitui os dados das tabelas processadas.
 
 ## Estrutura principal
 
