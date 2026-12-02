@@ -1,0 +1,25 @@
+# Delphi local IDE state
+*.dproj.local
+*.identcache
+*.dsk
+*.local
+
+# Delphi build output
+*.dcu
+*.exe
+*.map
+Win32/
+Win64/
+
+# Runtime configuration and user data
+DBConfig_Origem.ini
+DBConfig_Destino.ini
+Mapping.ini
+OmniumMigDB.log
+ScriptRecalculoIndices.sql
+ScriptDropChaveEstrangeira.sql
+ScriptAddChaveEstrangeira.sql
+
+# OS/editor artifacts
+.DS_Store
+Thumbs.db
